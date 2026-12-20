@@ -120,6 +120,8 @@ const state = {
   luva: { art: null, layout: null } as Slot<LuvaLayout>,
   open: 0,
   rings: 0,
+  /** 0 = luva ao lado, 1 = binder dentro da luva */
+  slide: 0,
 };
 let binder: BinderModel | null = null;
 let luva: LuvaModel | null = null;
@@ -285,6 +287,8 @@ function rebuild(refit = false) {
     { canvas: capaCanvas, layout: capaLayout }, intArt,
     chkRings.checked ? { spec, count: spec.counts.includes(state.rings) ? state.rings : spec.counts[0] } : null, aniso,
   );
+  if (chkInside.checked && chkLuva.checked) { state.open = 0; state.slide = 1; } else state.slide = 0;
+  rngOpen.value = String(state.open * 100);
   binder.setOpen(state.open);
   stage.add(binder.root);
 
@@ -304,16 +308,73 @@ function rebuild(refit = false) {
   if (refit) fit();
 }
 
+/** Posição da luva: ao lado (afastando-se se o binder abrir), atrás, ou vestida no binder. */
 function placeLuva() {
   if (!luva || !binder) return;
-  const inside = chkInside.checked;
   const { spine, length } = binder.closedSize;
-  if (inside) {
-    luva.root.position.set(0, 0, -luva.size.w / 2 + length / 2 + 1);
-  } else {
-    luva.root.position.set(spine / 2 + luva.size.d / 2 + Math.max(60, length * 0.35), 0, 0);
+  const { w, d } = luva.size;
+  const insideZ = -w / 2 + length / 2 + 1;   // boca da luva rente à lombada
+  const behindZ = insideZ - (length + 30);    // luva atrás do binder, com folga
+  let bx = spine / 2 + d / 2 + Math.max(60, length * 0.35);
+  if (state.slide === 0 && state.open > 0) {
+    const box = new THREE.Box3().setFromObject(binder.root);
+    bx = Math.max(bx, box.max.x - stage.position.x + 30 + d / 2);
   }
-  binder.root.visible = true;
+  const s = state.slide;
+  const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+  if (s <= 0.35) luva.root.position.set(bx, 0, behindZ * ease(s / 0.35));
+  else if (s <= 0.6) luva.root.position.set(bx * (1 - ease((s - 0.35) / 0.25)), 0, behindZ);
+  else luva.root.position.set(0, 0, behindZ + (insideZ - behindZ) * ease((s - 0.6) / 0.4));
+}
+
+function applyPose() {
+  binder?.setOpen(state.open);
+  placeLuva();
+  rngOpen.value = String(state.open * 100);
+  syncSegmented();
+}
+
+// ---------- animações (uma por vez; uma nova cancela a anterior) ----------
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let animToken = 0;
+let animFrame = 0;
+function tween(key: 'open' | 'slide', to: number, dur: number, token: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const from = state[key];
+    if (Math.abs(to - from) < 1e-4 || reduceMotion.matches) { state[key] = to; applyPose(); resolve(token === animToken); return; }
+    const t0 = performance.now(), total = dur * Math.abs(to - from);
+    const step = (now: number) => {
+      if (token !== animToken) { resolve(false); return; }
+      const k = Math.min(1, (now - t0) / total);
+      state[key] = from + (to - from) * k;
+      applyPose();
+      if (k < 1) animFrame = requestAnimationFrame(step); else resolve(true);
+    };
+    animFrame = requestAnimationFrame(step);
+  });
+}
+function newAnim() { cancelAnimationFrame(animFrame); return ++animToken; }
+
+/** Abre/fecha o binder; se estiver dentro da luva, tira primeiro. */
+async function animateOpen(target: number) {
+  const tk = newAnim();
+  if (state.slide > 0) {
+    chkInside.checked = false;
+    if (!(await tween('slide', 0, 1500, tk))) return;
+  }
+  await tween('open', target, 900, tk);
+}
+
+/** Coloca ou tira o binder da luva; fecha antes de colocar. */
+async function animateInside(inside: boolean) {
+  const tk = newAnim();
+  if (!luva) { state.slide = inside ? 1 : 0; if (inside) state.open = 0; applyPose(); return; }
+  if (inside) {
+    if (!(await tween('open', 0, 900, tk))) return;
+    await tween('slide', 1, 1500, tk);
+  } else {
+    await tween('slide', 0, 1500, tk);
+  }
 }
 
 function fit() {
@@ -460,15 +521,13 @@ selClosure.addEventListener('change', () => pick(selSize.value, selGarra.value, 
 selVariant.addEventListener('change', () => pick(selSize.value, selGarra.value, 'magnetico', selVariant.value as VariantKind));
 chkRings.addEventListener('change', () => rebuild());
 chkLuva.addEventListener('change', () => rebuild(true));
-chkInside.addEventListener('change', () => {
-  if (chkInside.checked) { state.open = 0; rngOpen.value = '0'; binder?.setOpen(0); syncSegmented(); }
-  placeLuva();
-});
+chkInside.addEventListener('change', () => animateInside(chkInside.checked));
 rngOpen.addEventListener('input', () => {
-  state.open = Number(rngOpen.value) / 100;
-  if (state.open > 0 && chkInside.checked) { chkInside.checked = false; placeLuva(); }
-  binder?.setOpen(state.open);
-  syncSegmented();
+  const v = Number(rngOpen.value) / 100;
+  if (state.slide > 0) { animateOpen(v); return; } // tira da luva e depois abre
+  newAnim();
+  state.open = v;
+  applyPose();
 });
 $('btnFit').addEventListener('click', fit);
 $('btnShot').addEventListener('click', () => {
@@ -487,25 +546,8 @@ $('btnShot').addEventListener('click', () => {
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
   b.addEventListener('click', () => {
-    const target = Number(b.dataset.open);
-    if (target > 0 && chkInside.checked) { chkInside.checked = false; placeLuva(); }
-    animateOpen(target);
+    animateOpen(Number(b.dataset.open));
   });
-}
-
-let anim = 0;
-function animateOpen(target: number) {
-  cancelAnimationFrame(anim);
-  const from = state.open, t0 = performance.now(), dur = 900;
-  const step = (now: number) => {
-    const k = Math.min(1, (now - t0) / dur);
-    state.open = from + (target - from) * k;
-    rngOpen.value = String(state.open * 100);
-    binder?.setOpen(state.open);
-    syncSegmented();
-    if (k < 1) anim = requestAnimationFrame(step);
-  };
-  anim = requestAnimationFrame(step);
 }
 
 renderer.setAnimationLoop(() => {
@@ -527,6 +569,11 @@ renderer.setAnimationLoop(() => {
     controls.target.set(...target);
     camera.position.set(target[0] + offset[0], target[1] + offset[1], target[2] + offset[2]);
     camera.lookAt(controls.target);
+  },
+  binderBox() {
+    if (!binder) return null;
+    const b = new THREE.Box3().setFromObject(binder.root);
+    return [b.min.toArray(), b.max.toArray()];
   },
   luvaBox() {
     if (!luva) return null;
