@@ -199,22 +199,24 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
    * Cada dobra gira 90° em torno de um eixo calculado para levar a placa da posição
    * planificada até a posição exata em que ela fica no binder fechado:
    * - capa/contracapa: face interna encostada na ponta da lombada;
-   * - parede (orelha da capa, ou parede da aba frontal): rente à ponta da capa, por dentro;
-   * - orelha oculta: logo atrás da parede, encostada na face interna da contracapa;
-   * - aba frontal: passa em volta da capa e deita sobre a face externa dela.
+   * - parede (orelha da capa, ou parede da aba frontal): por fora das pontas das capas,
+   *   cobrindo a ponta da capa oposta até a quina; o tecido do vinco fecha a quina do seu lado;
+   * - orelha oculta: entre as capas, rente às pontas delas, atrás da parede;
+   * - aba frontal: contorna a ponta da parede e deita sobre a face externa da capa.
    * Coordenadas "u" = x no sentido de crescimento da corrente; z = 0 na face externa.
    */
-  type Fold = 'wrap' | 'wrapOver' | 'tuck' | 'tuckInner';
+  type Fold = 'wrap' | 'wall' | 'tuck';
   const foldOf = (r: Role): Fold =>
-    r === 'capa' || r === 'contracapa' ? 'wrap' : r === 'aba' ? 'wrapOver' : r === 'orelhaOculta' ? 'tuckInner' : 'tuck';
+    r === 'capa' || r === 'contracapa' || r === 'aba' ? 'wrap' : r === 'orelhaOculta' ? 'tuck' : 'wall';
   const order = (r: Role): Hinge['kind'] =>
     r === 'capa' || r === 'contracapa' ? 'spine' : r === 'orelhaParede' || r === 'aba' ? 'outer' : 'inner';
   /** ponto (u,z) do canto externo inicial da placa filha quando fechada, relativo à ponta da mãe */
   const closedCorner: Record<Fold, [number, number]> = {
-    wrap: [BOARD, 0], wrapOver: [2 * BOARD, 0], tuck: [0, -BOARD], tuckInner: [-BOARD, -BOARD],
+    wrap: [BOARD, 0], wall: [BOARD, -2 * BOARD], tuck: [0, -BOARD],
   };
 
-  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry }
+  /** fita do vinco: p0 (ponta da mãe) -> m (dobra, fixa na mãe) -> início da filha */
+  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; m: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry }
   const ribbons: Ribbon[] = [];
   const ribbonMat = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.65, side: THREE.DoubleSide });
   disposables.push(ribbonMat);
@@ -246,16 +248,27 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       const [ga, gb] = dir > 0 ? [par.x1, ch.x0] : [ch.x1, par.x0];
       if (gb - ga > 0.1) {
         const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(12).fill(0), 3));
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(48).fill(0), 3));
         const ua = dir > 0 ? ga : gb, ub = dir > 0 ? gb : ga; // ua = lado da mãe
+        const um = (ua + ub) / 2;
         const vt = 1 - L.top / H, vb = 1 - L.bottom / H;
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute([ua / W, vt, ub / W, vt, ub / W, vb, ua / W, vb], 2));
-        geo.setIndex([0, 1, 2, 0, 2, 3]);
+        // vértices: topo p0, m, p1; base p0, m, p1
+        // + tampas de topo e base (p0, m, p1, p1', p0'): fecham o vão de 2mm na quina
+        const capUv = new Array(10).fill(0).flatMap((_, i) => [um / W, i < 5 ? vt : vb]);
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute([ua / W, vt, um / W, vt, ub / W, vt, ua / W, vb, um / W, vb, ub / W, vb, ...capUv], 2));
+        geo.setIndex([0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 6, 7, 8, 6, 8, 9, 6, 9, 10, 11, 13, 12, 11, 14, 13, 11, 15, 14]);
         const mesh = new THREE.Mesh(geo, ribbonMat);
         mesh.castShadow = true;
         parent.add(mesh);
         disposables.push(geo);
-        ribbons.push({ parent, child: g, p0: [parEnd - parentPivot, -parentPivotZ], q: [chStart - pivot, -pivotZ], dir, geo });
+        // na parede a fita dobra na quina da ponta da mãe (fecha a quina rente à parede)
+        const mU = foldOf(ch.role) === 'wall' ? BOARD : 0;
+        ribbons.push({
+          parent, child: g, dir, geo,
+          p0: [parEnd - parentPivot, -parentPivotZ],
+          m: [parEnd + dir * mU - parentPivot, -parentPivotZ],
+          q: [chStart - pivot, -pivotZ],
+        });
       }
       hinges.push({ group: g, sign: dir, kind: order(ch.role) });
       groupsByRole.set(ch.role, { group: g, pivot, pivotZ, start: chStart });
@@ -273,20 +286,40 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
   void contra;
 
   function updateRibbons() {
+    const o = 0.12, h = Hb / 2;
     for (const rb of ribbons) {
       const a = rb.child.rotation.y, cs = Math.cos(a), sn = Math.sin(a);
       const [qx, qz] = rb.q;
-      const x1 = rb.child.position.x + qx * cs + qz * sn;
-      const z1 = rb.child.position.z - qx * sn + qz * cs;
-      const [x0, z0] = rb.p0;
-      const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
-      const o = 0.12, nx = rb.dir * -dz / len * o, nz = rb.dir * dx / len * o;
+      const pts: [number, number][] = [
+        rb.p0, rb.m,
+        [rb.child.position.x + qx * cs + qz * sn, rb.child.position.z - qx * sn + qz * cs],
+      ];
+      // normal para fora de cada trecho; no ponto do meio, média dos dois trechos
+      const nrm = (i: number, j: number): [number, number] => {
+        const dx = pts[j][0] - pts[i][0], dz = pts[j][1] - pts[i][1], len = Math.hypot(dx, dz);
+        return len < 1e-6 ? [0, 0] : [rb.dir * -dz / len, rb.dir * dx / len];
+      };
+      const n01 = nrm(0, 1), n12 = nrm(1, 2);
+      const pick = (n: [number, number], alt: [number, number]): [number, number] => (n[0] || n[1] ? n : alt);
+      const ns: [number, number][] = [pick(n01, n12), pick([n01[0] + n12[0], n01[1] + n12[1]], n12), pick(n12, n01)];
       const pos = rb.geo.attributes.position as THREE.BufferAttribute;
-      const h = Hb / 2;
-      pos.setXYZ(0, x0 + nx, h, z0 + nz);
-      pos.setXYZ(1, x1 + nx, h, z1 + nz);
-      pos.setXYZ(2, x1 + nx, -h, z1 + nz);
-      pos.setXYZ(3, x0 + nx, -h, z0 + nz);
+      pts.forEach(([x, z], i) => {
+        const [nx, nz] = ns[i], l = Math.hypot(nx, nz) || 1;
+        pos.setXYZ(i, x + nx / l * o, h, z + nz / l * o);
+        pos.setXYZ(i + 3, x + nx / l * o, -h, z + nz / l * o);
+      });
+      // tampas: contorno externo + pontos da face interna das pontas (recuados BOARD)
+      const nIn = (n: [number, number]): [number, number] => { const l = Math.hypot(n[0], n[1]) || 1; return [n[0] / l, n[1] / l]; };
+      const a0 = nIn(ns[0]), a2 = nIn(ns[2]);
+      const ring: [number, number][] = [
+        pts[0], pts[1], pts[2],
+        [pts[2][0] - a2[0] * BOARD, pts[2][1] - a2[1] * BOARD],
+        [pts[0][0] - a0[0] * BOARD, pts[0][1] - a0[1] * BOARD],
+      ];
+      ring.forEach(([x, z], i) => {
+        pos.setXYZ(6 + i, x, h, z);
+        pos.setXYZ(11 + i, x, -h, z);
+      });
       pos.needsUpdate = true;
       rb.geo.computeVertexNormals();
       rb.geo.computeBoundingSphere();
