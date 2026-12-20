@@ -90,6 +90,7 @@ const state = {
   interna: { art: null, layout: null } as Slot<CoverLayout>,
   luva: { art: null, layout: null } as Slot<LuvaLayout>,
   open: 0,
+  rings: 0,
 };
 let binder: BinderModel | null = null;
 let luva: LuvaModel | null = null;
@@ -98,25 +99,69 @@ const capaModels = catalog.filter(e => e.part === 'capa');
 const modelLabel = (e: CatalogEntry) =>
   `${e.size}${e.garra ? ` · garra ${e.garra}mm` : ''} · ${closureLabel(e.closure)}${e.variant ? ` · ${e.variant}` : ''}`;
 
+// seleção em cascata: tamanho > garra (furos) > fechamento > tipo
+type ClosureKind = 'magnetico' | 'simples';
+type VariantKind = 'simples' | 'frontal' | '7bolsos';
+const closureKind = (e: CatalogEntry): ClosureKind => (e.closure === 'simples' ? 'simples' : 'magnetico');
+const variantKind = (e: CatalogEntry): VariantKind => (e.variant ? '7bolsos' : e.closure === 'aba-frontal' ? 'frontal' : 'simples');
+const SIZE_ORDER = ['A8', 'A5', 'A5 WIDE', 'A5 EXTRA WIDE', 'A4', 'A4 WIDE'];
+const VARIANT_LABEL: Record<VariantKind, string> = { simples: 'Aba simples', frontal: 'Aba frontal', '7bolsos': '7 bolsos' };
+const sizes = [...new Set(capaModels.map(e => e.size))].sort((a, b) => SIZE_ORDER.indexOf(a) - SIZE_ORDER.indexOf(b));
+
 // ---------- UI ----------
-const selModel = $<HTMLSelectElement>('model');
-const selRings = $<HTMLSelectElement>('rings');
+const selSize = $<HTMLSelectElement>('size');
+const selGarra = $<HTMLSelectElement>('garra');
+const selClosure = $<HTMLSelectElement>('closure');
+const selVariant = $<HTMLSelectElement>('variant');
 const chkRings = $<HTMLInputElement>('showRings');
 const chkLuva = $<HTMLInputElement>('showLuva');
 const chkInside = $<HTMLInputElement>('inLuva');
 const rngOpen = $<HTMLInputElement>('open');
 const msg = $('messages');
 
-for (const size of [...new Set(capaModels.map(e => e.size))]) {
-  const og = document.createElement('optgroup');
-  og.label = size;
-  for (const e of capaModels.filter(m => m.size === size)) {
-    const o = document.createElement('option');
-    o.value = e.file;
-    o.textContent = modelLabel(e);
-    og.appendChild(o);
+const fill = (sel: HTMLSelectElement, opts: [string, string][], value: string) => {
+  sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  sel.value = value;
+  sel.disabled = opts.length < 2;
+};
+fill(selSize, sizes.map(z => [z, z]), sizes[0]);
+
+/** opções de garra do tamanho: uma por combinação garra + quantidade de furos */
+function garraOptions(size: string): { key: string; garra: number | null; count: number; label: string }[] {
+  const garras = [...new Set(capaModels.filter(e => e.size === size).map(e => e.garra))].sort((a, b) => (a ?? 0) - (b ?? 0));
+  return garras.flatMap(g => ringSpec(size, g).counts.map(c => ({
+    key: `${g}:${c}`, garra: g, count: c, label: `${g ?? '?'}mm (${c} furos)`,
+  })));
+}
+
+/** escolhe o modelo mais próximo do pedido e atualiza a cena */
+function pick(size: string, garraKey?: string, ck?: ClosureKind, vk?: VariantKind) {
+  const gopts = garraOptions(size);
+  const g = gopts.find(o => o.key === garraKey) ?? gopts.find(o => garraKey && o.garra === Number(garraKey.split(':')[0])) ?? gopts[0];
+  const same = capaModels.filter(e => e.size === size && e.garra === g.garra);
+  const byClosure = same.filter(e => closureKind(e) === ck);
+  const pool = byClosure.length ? byClosure : same;
+  const e = pool.find(m => variantKind(m) === vk) ?? pool.find(m => variantKind(m) === 'simples') ?? pool[0];
+  state.rings = g.count;
+  if (e === state.model) { syncSelectors(e); rebuild(); return; }
+  setModel(e);
+}
+
+function syncSelectors(e: CatalogEntry) {
+  selSize.value = e.size;
+  const gopts = garraOptions(e.size);
+  const cur = gopts.find(o => o.garra === e.garra && o.count === state.rings) ?? gopts.find(o => o.garra === e.garra)!;
+  state.rings = cur.count;
+  fill(selGarra, gopts.map(o => [o.key, o.label]), cur.key);
+  const same = capaModels.filter(m => m.size === e.size && m.garra === e.garra);
+  const kinds = (['magnetico', 'simples'] as const).filter(k => same.some(m => closureKind(m) === k));
+  fill(selClosure, kinds.map(k => [k, k === 'magnetico' ? 'Magnético' : 'Simples']), closureKind(e));
+  const mag = closureKind(e) === 'magnetico';
+  $('variantField').hidden = !mag;
+  if (mag) {
+    const vs = (['simples', 'frontal', '7bolsos'] as const).filter(v => same.some(m => closureKind(m) === 'magnetico' && variantKind(m) === v));
+    fill(selVariant, vs.map(v => [v, VARIANT_LABEL[v]]), variantKind(e));
   }
-  selModel.appendChild(og);
 }
 
 function note(text: string, kind: 'info' | 'warn' | 'error' = 'info') {
@@ -162,9 +207,7 @@ function relatedEntry(part: Part, m: CatalogEntry | null): CatalogEntry | undefi
 
 function setModel(e: CatalogEntry, keepArt = false) {
   state.model = e;
-  selModel.value = e.file;
-  const spec = ringSpec(e.size, e.garra);
-  selRings.innerHTML = spec.counts.map(c => `<option value="${c}">${c} argolas ${spec.type} · ${spec.diameter}mm</option>`).join('');
+  syncSelectors(e);
   if (!keepArt) {
     state.capa = { art: null, layout: null };
     state.interna = { art: null, layout: null };
@@ -211,7 +254,7 @@ function rebuild(refit = false) {
   const spec = ringSpec(state.model.size, state.model.garra);
   binder = buildBinder(
     { canvas: capaCanvas, layout: capaLayout }, intArt,
-    chkRings.checked ? { spec, count: Number(selRings.value) || spec.counts[0] } : null, aniso,
+    chkRings.checked ? { spec, count: spec.counts.includes(state.rings) ? state.rings : spec.counts[0] } : null, aniso,
   );
   binder.setOpen(state.open);
   stage.add(binder.root);
@@ -382,8 +425,10 @@ for (const d of document.querySelectorAll<HTMLElement>('.drop')) {
   d.addEventListener('drop', () => d.classList.remove('over'));
 }
 
-selModel.addEventListener('change', () => setModel(catalog.find(e => e.file === selModel.value)!));
-selRings.addEventListener('change', () => rebuild());
+selSize.addEventListener('change', () => pick(selSize.value, selGarra.value, selClosure.value as ClosureKind, selVariant.value as VariantKind));
+selGarra.addEventListener('change', () => pick(selSize.value, selGarra.value, selClosure.value as ClosureKind, selVariant.value as VariantKind));
+selClosure.addEventListener('change', () => pick(selSize.value, selGarra.value, selClosure.value as ClosureKind, selVariant.value as VariantKind));
+selVariant.addEventListener('change', () => pick(selSize.value, selGarra.value, 'magnetico', selVariant.value as VariantKind));
 chkRings.addEventListener('change', () => rebuild());
 chkLuva.addEventListener('change', () => rebuild(true));
 chkInside.addEventListener('change', () => {

@@ -36,8 +36,13 @@
 
   <aside id="controls" class="panel" aria-label="Controles">
     <section class="group">
-      <label class="label" for="model">Modelo</label>
-      <div class="select"><select id="model"></select></div>
+      <h2 class="label">Modelo</h2>
+      <div class="fields">
+        <div class="field"><label class="sublabel" for="size">Tamanho</label><div class="select"><select id="size"></select></div></div>
+        <div class="field"><label class="sublabel" for="garra">Garra</label><div class="select"><select id="garra"></select></div></div>
+        <div class="field"><label class="sublabel" for="closure">Fechamento</label><div class="select"><select id="closure"></select></div></div>
+        <div class="field" id="variantField"><label class="sublabel" for="variant">Tipo</label><div class="select"><select id="variant"></select></div></div>
+      </div>
     </section>
 
     <section class="group">
@@ -72,7 +77,6 @@
     <section class="group">
       <h2 class="label">Exibição</h2>
       <label class="switch"><input id="showRings" type="checkbox" checked /><span class="track"></span>Argolas</label>
-      <div class="select small"><select id="rings" aria-label="Quantidade de argolas"></select></div>
       <label class="switch"><input id="showLuva" type="checkbox" /><span class="track"></span>Mostrar luva</label>
       <label class="switch"><input id="inLuva" type="checkbox" /><span class="track"></span>Binder dentro da luva</label>
       <p id="luvaInfo" class="hint"></p>
