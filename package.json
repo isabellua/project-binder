@@ -10,6 +10,9 @@
     "catalog": "node scripts/build-catalog.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@phosphor-icons/core": "^2.1.1",
     "ag-psd": "^34.2.8",
     "pdfjs-dist": "^6.5.438",
     "three": "^0.187.0"

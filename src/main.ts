@@ -8,12 +8,27 @@ import {
 } from './layout';
 import { buildBinder, buildLuva, placeholderCover, placeholderLuva, type BinderModel, type LuvaModel } from './binder3d';
 import { loadArt, setMaxTextureSize, type LoadedArt } from './loaders';
+import icoUpload from '@phosphor-icons/core/assets/regular/upload-simple.svg?raw';
+import icoBook from '@phosphor-icons/core/assets/regular/book-open.svg?raw';
+import icoFrame from '@phosphor-icons/core/assets/regular/frame-corners.svg?raw';
+import icoCamera from '@phosphor-icons/core/assets/regular/camera.svg?raw';
+import icoCube from '@phosphor-icons/core/assets/regular/cube.svg?raw';
+import icoStack from '@phosphor-icons/core/assets/regular/stack.svg?raw';
+
+const icons: Record<string, string> = {
+  'upload-simple': icoUpload, 'book-open': icoBook, 'frame-corners': icoFrame,
+  camera: icoCamera, cube: icoCube, stack: icoStack,
+};
+for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
+  el.innerHTML = icons[el.dataset.icon!] ?? '';
+  el.setAttribute('aria-hidden', 'true');
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- cena ----------
 const viewport = $('viewport');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
@@ -24,7 +39,6 @@ setMaxTextureSize(renderer.capabilities.maxTextureSize);
 const aniso = renderer.capabilities.getMaxAnisotropy();
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#f4eef1');
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.9;
@@ -56,6 +70,12 @@ function resize() {
   const r = viewport.getBoundingClientRect();
   renderer.setSize(r.width, r.height);
   camera.aspect = r.width / Math.max(1, r.height);
+  // centraliza o modelo na área livre ao lado do painel flutuante
+  const panel = document.getElementById('controls');
+  const wide = r.width > 760;
+  const dx = panel && wide ? panel.getBoundingClientRect().right / 2 : 0;
+  const dy = wide ? 0 : 36; // no celular, sobe o modelo acima do dock
+  camera.setViewOffset(r.width, r.height, -dx, dy, r.width, r.height);
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(viewport);
@@ -102,8 +122,26 @@ function note(text: string, kind: 'info' | 'warn' | 'error' = 'info') {
   const li = document.createElement('li');
   li.className = kind;
   li.textContent = text;
+  msg.querySelector('.log-empty')?.remove();
   msg.prepend(li);
   while (msg.children.length > 6) msg.lastChild!.remove();
+}
+
+type SlotState = 'idle' | 'loading' | 'ok' | 'error';
+const slotDefault: Record<Part, string> = { capa: 'Escolher arquivo', interna: 'Opcional', luva: 'Opcional' };
+function setSlot(part: Part, st: SlotState, meta?: string) {
+  const el = document.querySelector<HTMLElement>(`.drop[data-slot="${part}"]`);
+  if (!el) return;
+  if (st === 'idle') delete el.dataset.state; else el.dataset.state = st;
+  el.querySelector('.drop-meta')!.textContent = meta ?? slotDefault[part];
+  if (part === 'capa') $('empty').hidden = st === 'ok';
+}
+
+function syncSegmented() {
+  const btns = [...document.querySelectorAll<HTMLButtonElement>('[data-open]')];
+  let best = btns[0], d = Infinity;
+  for (const b of btns) { const k = Math.abs(Number(b.dataset.open) - state.open); if (k < d) { d = k; best = b; } }
+  for (const b of btns) b.setAttribute('aria-pressed', String(b === best && d < 0.06));
 }
 
 function scaleCover(l: CoverLayout, w: number, h: number): CoverLayout {
@@ -131,7 +169,9 @@ function setModel(e: CatalogEntry, keepArt = false) {
     ($('fileCapa') as HTMLInputElement).value = '';
     ($('fileInterna') as HTMLInputElement).value = '';
     ($('fileLuva') as HTMLInputElement).value = '';
+    for (const p of ['capa', 'interna', 'luva'] as const) setSlot(p, 'idle');
   }
+  $('modelName').textContent = modelLabel(e);
   const hasLuva = !!relatedEntry('luva', e);
   chkLuva.disabled = !hasLuva && !state.luva.art;
   if (chkLuva.disabled) chkLuva.checked = false;
@@ -192,7 +232,7 @@ function fit() {
   const center = box.getCenter(new THREE.Vector3());
   controls.target.copy(center);
   const dir = new THREE.Vector3(0.75, 0.35, 0.9).normalize();
-  camera.position.copy(center).addScaledVector(dir, size * 2.1);
+  camera.position.copy(center).addScaledVector(dir, size * 2.1 * Math.max(1, 1.15 / camera.aspect));
   camera.near = size / 100; camera.far = size * 20;
   camera.updateProjectionMatrix();
 }
@@ -201,14 +241,17 @@ function fit() {
 async function onFile(part: Part, file: File) {
   const busy = $('busy');
   busy.hidden = false;
+  setSlot(part, 'loading', `Lendo ${file.name}`);
   try {
     const art = await loadArt(file);
     if (art.cmyk) note(`${art.name}: arquivo em CMYK. As cores na tela são uma aproximação do impresso.`, 'warn');
     if (part === 'luva') handleLuva(art);
     else handleCover(part, art);
     rebuild(part === 'capa');
+    setSlot(part, 'ok', art.name);
   } catch (err) {
     note(`${file.name}: ${(err as Error).message}`, 'error');
+    setSlot(part, 'error', 'Falha ao ler. Veja o registro.');
     console.error(err);
   } finally {
     busy.hidden = true;
@@ -298,34 +341,48 @@ for (const [id, part] of [['fileCapa', 'capa'], ['fileInterna', 'interna'], ['fi
 }
 
 // arrastar e soltar na área 3D vai para a capa
-viewport.addEventListener('dragover', e => { e.preventDefault(); viewport.classList.add('drop'); });
-viewport.addEventListener('dragleave', () => viewport.classList.remove('drop'));
+viewport.addEventListener('dragover', e => { e.preventDefault(); viewport.classList.add('dragging'); });
+viewport.addEventListener('dragleave', () => viewport.classList.remove('dragging'));
 viewport.addEventListener('drop', e => {
   e.preventDefault();
-  viewport.classList.remove('drop');
+  viewport.classList.remove('dragging');
   const f = e.dataTransfer?.files?.[0];
   if (f) onFile(/interna/i.test(f.name) ? 'interna' : /luva/i.test(f.name) ? 'luva' : 'capa', f);
 });
+
+for (const d of document.querySelectorAll<HTMLElement>('.drop')) {
+  d.addEventListener('dragenter', () => d.classList.add('over'));
+  d.addEventListener('dragleave', () => d.classList.remove('over'));
+  d.addEventListener('drop', () => d.classList.remove('over'));
+}
 
 selModel.addEventListener('change', () => setModel(catalog.find(e => e.file === selModel.value)!));
 selRings.addEventListener('change', () => rebuild());
 chkRings.addEventListener('change', () => rebuild());
 chkLuva.addEventListener('change', () => rebuild(true));
 chkInside.addEventListener('change', () => {
-  if (chkInside.checked) { state.open = 0; rngOpen.value = '0'; binder?.setOpen(0); }
+  if (chkInside.checked) { state.open = 0; rngOpen.value = '0'; binder?.setOpen(0); syncSegmented(); }
   placeLuva();
 });
 rngOpen.addEventListener('input', () => {
   state.open = Number(rngOpen.value) / 100;
   if (state.open > 0 && chkInside.checked) { chkInside.checked = false; placeLuva(); }
   binder?.setOpen(state.open);
+  syncSegmented();
 });
 $('btnFit').addEventListener('click', fit);
 $('btnShot').addEventListener('click', () => {
   renderer.render(scene, camera);
+  const src = renderer.domElement;
+  const out = document.createElement('canvas');
+  out.width = src.width; out.height = src.height;
+  const ctx = out.getContext('2d')!;
+  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#eef0f2';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(src, 0, 0);
   const a = document.createElement('a');
   a.download = `binder-${(state.model?.size ?? '').replace(/\s+/g, '-')}.png`;
-  a.href = renderer.domElement.toDataURL('image/png');
+  a.href = out.toDataURL('image/png');
   a.click();
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
@@ -345,6 +402,7 @@ function animateOpen(target: number) {
     state.open = from + (target - from) * k;
     rngOpen.value = String(state.open * 100);
     binder?.setOpen(state.open);
+    syncSegmented();
     if (k < 1) anim = requestAnimationFrame(step);
   };
   anim = requestAnimationFrame(step);
