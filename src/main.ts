@@ -1,0 +1,369 @@
+import './style.css';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  catalog, closureLabel, findByAspect, findByDims, parseCover, parseLuva, ringSpec,
+  type CatalogEntry, type CoverLayout, type LuvaLayout, type Part,
+} from './layout';
+import { buildBinder, buildLuva, placeholderCover, placeholderLuva, type BinderModel, type LuvaModel } from './binder3d';
+import { loadArt, setMaxTextureSize, type LoadedArt } from './loaders';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// ---------- cena ----------
+const viewport = $('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+viewport.appendChild(renderer.domElement);
+setMaxTextureSize(renderer.capabilities.maxTextureSize);
+const aniso = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#f4eef1');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.9;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 5, 20000);
+camera.position.set(520, 260, 620);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const sun = new THREE.DirectionalLight('#ffffff', 1.2);
+sun.position.set(300, 700, 400);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = sun.shadow.camera.bottom = -700;
+sun.shadow.camera.right = sun.shadow.camera.top = 700;
+sun.shadow.camera.far = 3000;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.ShadowMaterial({ opacity: 0.12 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const stage = new THREE.Group();
+scene.add(stage);
+
+function resize() {
+  const r = viewport.getBoundingClientRect();
+  renderer.setSize(r.width, r.height);
+  camera.aspect = r.width / Math.max(1, r.height);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(viewport);
+resize();
+
+// ---------- estado ----------
+interface Slot<L> { art: LoadedArt | null; layout: L | null }
+const state = {
+  model: null as CatalogEntry | null,
+  capa: { art: null, layout: null } as Slot<CoverLayout>,
+  interna: { art: null, layout: null } as Slot<CoverLayout>,
+  luva: { art: null, layout: null } as Slot<LuvaLayout>,
+  open: 0,
+};
+let binder: BinderModel | null = null;
+let luva: LuvaModel | null = null;
+
+const capaModels = catalog.filter(e => e.part === 'capa');
+const modelLabel = (e: CatalogEntry) =>
+  `${e.size}${e.garra ? ` · garra ${e.garra}mm` : ''} · ${closureLabel(e.closure)}${e.variant ? ` · ${e.variant}` : ''}`;
+
+// ---------- UI ----------
+const selModel = $<HTMLSelectElement>('model');
+const selRings = $<HTMLSelectElement>('rings');
+const chkRings = $<HTMLInputElement>('showRings');
+const chkLuva = $<HTMLInputElement>('showLuva');
+const chkInside = $<HTMLInputElement>('inLuva');
+const rngOpen = $<HTMLInputElement>('open');
+const msg = $('messages');
+
+for (const size of [...new Set(capaModels.map(e => e.size))]) {
+  const og = document.createElement('optgroup');
+  og.label = size;
+  for (const e of capaModels.filter(m => m.size === size)) {
+    const o = document.createElement('option');
+    o.value = e.file;
+    o.textContent = modelLabel(e);
+    og.appendChild(o);
+  }
+  selModel.appendChild(og);
+}
+
+function note(text: string, kind: 'info' | 'warn' | 'error' = 'info') {
+  const li = document.createElement('li');
+  li.className = kind;
+  li.textContent = text;
+  msg.prepend(li);
+  while (msg.children.length > 6) msg.lastChild!.remove();
+}
+
+function scaleCover(l: CoverLayout, w: number, h: number): CoverLayout {
+  const sx = w / l.widthMM, sy = h / l.heightMM;
+  return { ...l, widthMM: w, heightMM: h, top: l.top * sy, bottom: l.bottom * sy, panels: l.panels.map(p => ({ ...p, x0: p.x0 * sx, x1: p.x1 * sx })) };
+}
+
+const coverFromEntry = (e: CatalogEntry, mirrored: boolean) => parseCover(e.widthMM, e.heightMM, e.guidesV, e.guidesH, mirrored);
+
+function relatedEntry(part: Part, m: CatalogEntry | null): CatalogEntry | undefined {
+  if (!m) return;
+  const same = catalog.filter(e => e.part === part && e.size === m.size && (e.garra === m.garra || part === 'luva' && m.size === 'A5'));
+  return same.find(e => e.closure === m.closure && e.variant === m.variant) ?? same[0];
+}
+
+function setModel(e: CatalogEntry, keepArt = false) {
+  state.model = e;
+  selModel.value = e.file;
+  const spec = ringSpec(e.size, e.garra);
+  selRings.innerHTML = spec.counts.map(c => `<option value="${c}">${c} argolas ${spec.type} · ${spec.diameter}mm</option>`).join('');
+  if (!keepArt) {
+    state.capa = { art: null, layout: null };
+    state.interna = { art: null, layout: null };
+    state.luva = { art: null, layout: null };
+    ($('fileCapa') as HTMLInputElement).value = '';
+    ($('fileInterna') as HTMLInputElement).value = '';
+    ($('fileLuva') as HTMLInputElement).value = '';
+  }
+  const hasLuva = !!relatedEntry('luva', e);
+  chkLuva.disabled = !hasLuva && !state.luva.art;
+  if (chkLuva.disabled) chkLuva.checked = false;
+  $('luvaInfo').textContent = hasLuva ? '' : 'Este tamanho não tem luva.';
+  rebuild(true);
+}
+
+function rebuild(refit = false) {
+  if (!state.model) return;
+  binder?.dispose(); luva?.dispose();
+  stage.clear();
+
+  // capa
+  let capaLayout = state.capa.layout ?? coverFromEntry(state.model, false);
+  const capaCanvas = state.capa.art?.canvas ?? placeholderCover(capaLayout);
+  // interna
+  let intArt = null;
+  if (state.interna.art && state.interna.layout) intArt = { canvas: state.interna.art.canvas, layout: state.interna.layout };
+  const spec = ringSpec(state.model.size, state.model.garra);
+  binder = buildBinder(
+    { canvas: capaCanvas, layout: capaLayout }, intArt,
+    chkRings.checked ? { spec, count: Number(selRings.value) || spec.counts[0] } : null, aniso,
+  );
+  binder.setOpen(state.open);
+  stage.add(binder.root);
+
+  // luva
+  luva = null;
+  if (chkLuva.checked) {
+    let ll = state.luva.layout;
+    if (!ll) { const le = relatedEntry('luva', state.model); if (le) ll = parseLuva(le.widthMM, le.heightMM, le.guidesV, le.guidesH); }
+    if (ll) {
+      luva = buildLuva(state.luva.art?.canvas ?? placeholderLuva(ll), ll, aniso);
+      stage.add(luva.root);
+      placeLuva();
+    }
+  }
+  const { height } = binder.closedSize;
+  stage.position.y = height / 2 + 0.5;
+  if (refit) fit();
+}
+
+function placeLuva() {
+  if (!luva || !binder) return;
+  const inside = chkInside.checked;
+  const { spine, length } = binder.closedSize;
+  if (inside) {
+    luva.root.position.set(0, 0, -luva.size.w / 2 + length / 2 + 1);
+  } else {
+    luva.root.position.set(spine / 2 + luva.size.d / 2 + Math.max(60, length * 0.35), 0, 0);
+  }
+  binder.root.visible = true;
+}
+
+function fit() {
+  const box = new THREE.Box3().setFromObject(stage);
+  const size = box.getSize(new THREE.Vector3()).length();
+  const center = box.getCenter(new THREE.Vector3());
+  controls.target.copy(center);
+  const dir = new THREE.Vector3(0.75, 0.35, 0.9).normalize();
+  camera.position.copy(center).addScaledVector(dir, size * 2.1);
+  camera.near = size / 100; camera.far = size * 20;
+  camera.updateProjectionMatrix();
+}
+
+// ---------- uploads ----------
+async function onFile(part: Part, file: File) {
+  const busy = $('busy');
+  busy.hidden = false;
+  try {
+    const art = await loadArt(file);
+    if (art.cmyk) note(`${art.name}: arquivo em CMYK. As cores na tela são uma aproximação do impresso.`, 'warn');
+    if (part === 'luva') handleLuva(art);
+    else handleCover(part, art);
+    rebuild(part === 'capa');
+  } catch (err) {
+    note(`${file.name}: ${(err as Error).message}`, 'error');
+    console.error(err);
+  } finally {
+    busy.hidden = true;
+  }
+}
+
+function handleCover(part: 'capa' | 'interna', art: LoadedArt) {
+  const mirrored = part === 'interna';
+  let layout: CoverLayout | null = null;
+  let entry: CatalogEntry | undefined;
+
+  if (art.widthMM && art.heightMM) {
+    entry = findByDims(part, art.widthMM, art.heightMM);
+    if (art.guidesV.length >= 4) {
+      try {
+        layout = parseCover(art.widthMM, art.heightMM, art.guidesV, art.guidesH, mirrored);
+        note(`${art.name}: guias lidas (${layout.panels.length} faixas · ${closureLabel(layout.closure)}).`);
+      } catch (e) { note(`${art.name}: ${(e as Error).message} Usando o modelo do catálogo.`, 'warn'); }
+    }
+    if (!layout && entry) {
+      layout = scaleCover(coverFromEntry(entry, mirrored), art.widthMM, art.heightMM);
+      note(`${art.name}: ${Math.round(art.widthMM)}×${Math.round(art.heightMM)} mm reconhecido como ${modelLabel(entry)}.`);
+    }
+  } else {
+    const aspect = art.canvas.width / art.canvas.height;
+    const cands = findByAspect(part, aspect);
+    entry = cands.find(c => state.model && c.size === state.model.size && c.closure === state.model.closure) ?? cands[0];
+    if (entry) note(`${art.name}: proporção compatível com ${modelLabel(entry)}. Imagem sem medidas: confira o modelo.`, 'warn');
+  }
+
+  if (part === 'capa') {
+    if (entry && entry.file !== state.model?.file) setModel(entry, true);
+    if (!layout) {
+      const base = coverFromEntry(state.model!, false);
+      layout = scaleCover(base, art.widthMM ?? base.widthMM, art.heightMM ?? base.heightMM);
+      if (!entry) note(`${art.name}: tamanho não reconhecido. Encaixei no modelo selecionado; confira as dobras.`, 'warn');
+    }
+    if (state.model && layout.closure !== state.model.closure) {
+      note(`As guias indicam ${closureLabel(layout.closure)}, mas o modelo selecionado é ${closureLabel(state.model.closure)}.`, 'warn');
+    }
+    state.capa = { art, layout };
+  } else {
+    if (!layout) {
+      const ie = relatedEntry('interna', state.model);
+      if (ie) {
+        layout = scaleCover(coverFromEntry(ie, true), art.widthMM ?? ie.widthMM, art.heightMM ?? ie.heightMM);
+        if (!entry) note(`${art.name}: tamanho não reconhecido; encaixei na interna de ${modelLabel(ie)}.`, 'warn');
+      } else {
+        const ext = state.capa.layout ?? coverFromEntry(state.model!, false);
+        const x0 = ext.panels[0].x0, x1 = ext.panels[ext.panels.length - 1].x1;
+        const base: CoverLayout = { ...ext, widthMM: x1 - x0, heightMM: ext.bottom - ext.top - 10, top: 0, bottom: ext.bottom - ext.top - 10,
+          panels: ext.panels.map(p => ({ ...p, x0: x1 - p.x1, x1: x1 - p.x0 })).reverse() };
+        layout = scaleCover(base, art.widthMM ?? base.widthMM, art.heightMM ?? base.heightMM);
+        note(`${art.name}: sem modelo de interna para este tamanho; encaixe aproximado.`, 'warn');
+      }
+    }
+    state.interna = { art, layout };
+  }
+}
+
+function handleLuva(art: LoadedArt) {
+  let layout: LuvaLayout | null = null;
+  if (art.widthMM && art.heightMM && art.guidesV.length >= 4 && art.guidesH.length >= 2) {
+    try { layout = parseLuva(art.widthMM, art.heightMM, art.guidesV, art.guidesH); note(`${art.name}: guias da luva lidas.`); }
+    catch (e) { note(`${art.name}: ${(e as Error).message}`, 'warn'); }
+  }
+  if (!layout) {
+    const e = art.widthMM && art.heightMM ? findByDims('luva', art.widthMM, art.heightMM) : relatedEntry('luva', state.model);
+    const base = e ?? relatedEntry('luva', state.model);
+    if (!base) throw new Error('Não encontrei um modelo de luva para este tamanho.');
+    const l = parseLuva(base.widthMM, base.heightMM, base.guidesV, base.guidesH);
+    const w = art.widthMM ?? l.widthMM, h = art.heightMM ?? l.heightMM;
+    const sx = w / l.widthMM, sy = h / l.heightMM;
+    layout = { widthMM: w, heightMM: h, face1: [l.face1[0] * sx, l.face1[1] * sx], fundo: [l.fundo[0] * sx, l.fundo[1] * sx], face2: [l.face2[0] * sx, l.face2[1] * sx], top: l.top * sy, bottom: l.bottom * sy };
+    note(`${art.name}: luva encaixada no modelo ${base.size}${base.garra ? ` ${base.garra}mm` : ''}.`, e ? 'info' : 'warn');
+  }
+  state.luva = { art, layout };
+  chkLuva.disabled = false;
+  chkLuva.checked = true;
+}
+
+for (const [id, part] of [['fileCapa', 'capa'], ['fileInterna', 'interna'], ['fileLuva', 'luva']] as const) {
+  $<HTMLInputElement>(id).addEventListener('change', ev => {
+    const f = (ev.target as HTMLInputElement).files?.[0];
+    if (f) onFile(part, f);
+  });
+}
+
+// arrastar e soltar na área 3D vai para a capa
+viewport.addEventListener('dragover', e => { e.preventDefault(); viewport.classList.add('drop'); });
+viewport.addEventListener('dragleave', () => viewport.classList.remove('drop'));
+viewport.addEventListener('drop', e => {
+  e.preventDefault();
+  viewport.classList.remove('drop');
+  const f = e.dataTransfer?.files?.[0];
+  if (f) onFile(/interna/i.test(f.name) ? 'interna' : /luva/i.test(f.name) ? 'luva' : 'capa', f);
+});
+
+selModel.addEventListener('change', () => setModel(catalog.find(e => e.file === selModel.value)!));
+selRings.addEventListener('change', () => rebuild());
+chkRings.addEventListener('change', () => rebuild());
+chkLuva.addEventListener('change', () => rebuild(true));
+chkInside.addEventListener('change', () => {
+  if (chkInside.checked) { state.open = 0; rngOpen.value = '0'; binder?.setOpen(0); }
+  placeLuva();
+});
+rngOpen.addEventListener('input', () => {
+  state.open = Number(rngOpen.value) / 100;
+  if (state.open > 0 && chkInside.checked) { chkInside.checked = false; placeLuva(); }
+  binder?.setOpen(state.open);
+});
+$('btnFit').addEventListener('click', fit);
+$('btnShot').addEventListener('click', () => {
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.download = `binder-${(state.model?.size ?? '').replace(/\s+/g, '-')}.png`;
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.click();
+});
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
+  b.addEventListener('click', () => {
+    const target = Number(b.dataset.open);
+    if (target > 0 && chkInside.checked) { chkInside.checked = false; placeLuva(); }
+    animateOpen(target);
+  });
+}
+
+let anim = 0;
+function animateOpen(target: number) {
+  cancelAnimationFrame(anim);
+  const from = state.open, t0 = performance.now(), dur = 900;
+  const step = (now: number) => {
+    const k = Math.min(1, (now - t0) / dur);
+    state.open = from + (target - from) * k;
+    rngOpen.value = String(state.open * 100);
+    binder?.setOpen(state.open);
+    if (k < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+// expõe para testes automatizados
+(window as any).__binder = {
+  state, setModel, catalog, onFile,
+  view(az: number, el: number, dist = 1) {
+    const t = controls.target, r = camera.position.distanceTo(t) * dist;
+    const a = az * Math.PI / 180, e = el * Math.PI / 180;
+    camera.position.set(t.x + r * Math.cos(e) * Math.sin(a), t.y + r * Math.sin(e), t.z + r * Math.cos(e) * Math.cos(a));
+    camera.lookAt(t);
+  },
+};
+
+setModel(capaModels.find(e => e.size === 'A5' && e.closure === 'magnetico') ?? capaModels[0]);

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visualizador 3D de Binder</title>
+</head>
+<body>
+  <aside id="panel">
+    <h1>Visualizador de Binder</h1>
+    <p class="sub">Envie a arte com as guias e veja como fica no binder físico. O arquivo não sai do seu computador.</p>
+
+    <section>
+      <label for="model">Modelo</label>
+      <select id="model"></select>
+    </section>
+
+    <section class="files">
+      <label>Capa (externa) <small>PSD, PSB, PDF, PNG ou JPG</small>
+        <input id="fileCapa" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+      </label>
+      <label>Impressão interna <small>opcional</small>
+        <input id="fileInterna" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+      </label>
+      <label>Luva <small>opcional</small>
+        <input id="fileLuva" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+      </label>
+    </section>
+
+    <section>
+      <label for="open">Abrir / fechar</label>
+      <input id="open" type="range" min="0" max="100" value="0" />
+      <div class="row">
+        <button data-open="0">Fechado</button>
+        <button data-open="0.35">Abas abertas</button>
+        <button data-open="1">Aberto</button>
+      </div>
+    </section>
+
+    <section>
+      <label class="check"><input id="showRings" type="checkbox" checked /> Argolas</label>
+      <select id="rings"></select>
+      <label class="check"><input id="showLuva" type="checkbox" /> Mostrar luva</label>
+      <label class="check"><input id="inLuva" type="checkbox" /> Binder dentro da luva</label>
+      <small id="luvaInfo"></small>
+    </section>
+
+    <section class="row">
+      <button id="btnFit">Centralizar</button>
+      <button id="btnShot">Salvar imagem</button>
+    </section>
+
+    <ul id="messages"></ul>
+    <p class="foot">Posição e espaçamento das argolas são aproximados.</p>
+  </aside>
+  <main id="viewport"><div id="busy" hidden>Lendo arquivo…</div></main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

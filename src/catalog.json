@@ -1,0 +1,1156 @@
+[
+ {
+  "id": "A4 WIDE 65mm - Fechamento Magnético",
+  "file": "A4 WIDE/A4 WIDE 65mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A4 WIDE",
+  "garra": 65,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 1062,
+  "heightMM": 380,
+  "guidesV": [
+   20,
+   110,
+   113,
+   483,
+   486,
+   576,
+   579,
+   949,
+   952,
+   1042
+  ],
+  "guidesH": [
+   20,
+   360
+  ]
+ },
+ {
+  "id": "A4 WIDE 65mm interna",
+  "file": "A4 WIDE/A4 WIDE 65mm interna.psd",
+  "part": "interna",
+  "size": "A4 WIDE",
+  "garra": 65,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 1020,
+  "heightMM": 330,
+  "guidesV": [
+   4,
+   89,
+   92,
+   462,
+   465,
+   555,
+   558,
+   928,
+   931,
+   1016
+  ],
+  "guidesH": [
+   0,
+   330
+  ]
+ },
+ {
+  "id": "CAPA BINDER A4 50mm",
+  "file": "A4/50mm/Fechamento Magnético/CAPA BINDER A4 50mm.psd",
+  "part": "capa",
+  "size": "A4",
+  "garra": 50,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 852,
+  "heightMM": 350,
+  "guidesV": [
+   15,
+   85,
+   88,
+   388,
+   391,
+   461,
+   464,
+   764,
+   767,
+   837
+  ],
+  "guidesH": [
+   15,
+   335
+  ]
+ },
+ {
+  "id": "A4 50mm interna",
+  "file": "A4/50mm/Fechamento Simples/A4 50mm interna.psd",
+  "part": "interna",
+  "size": "A4",
+  "garra": 50,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 690,
+  "heightMM": 310,
+  "guidesV": [
+   6.9,
+   157,
+   307,
+   310.1,
+   380.1,
+   383.1,
+   533.1,
+   683
+  ],
+  "guidesH": [
+   155
+  ]
+ },
+ {
+  "id": "CAPA BINDER A4 50mm sem abas",
+  "file": "A4/50mm/Fechamento Simples/CAPA BINDER A4 50mm sem abas.psd",
+  "part": "capa",
+  "size": "A4",
+  "garra": 50,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 706,
+  "heightMM": 350,
+  "guidesV": [
+   14.9,
+   315,
+   318,
+   388,
+   391,
+   691
+  ],
+  "guidesH": [
+   15,
+   335
+  ]
+ },
+ {
+  "id": "CAPA A4 - GARRA 65mm - Fechamento Magnético - Aba Frontal - Impressão Interna",
+  "file": "A4/65mm/Fechamento Magnético/CAPA A4 - GARRA 65mm - Fechamento Magnético - Aba Frontal - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A4",
+  "garra": 65,
+  "closure": "aba-frontal",
+  "variant": null,
+  "widthMM": 890,
+  "heightMM": 310,
+  "guidesV": [
+   9,
+   309,
+   312,
+   402,
+   405,
+   705,
+   708,
+   798,
+   801,
+   881
+  ],
+  "guidesH": [
+   -5,
+   315
+  ]
+ },
+ {
+  "id": "CAPA A4 - GARRA 65mm - Fechamento Magnético - Aba Frontal",
+  "file": "A4/65mm/Fechamento Magnético/CAPA A4 - GARRA 65mm - Fechamento Magnético - Aba Frontal.psd",
+  "part": "capa",
+  "size": "A4",
+  "garra": 65,
+  "closure": "aba-frontal",
+  "variant": null,
+  "widthMM": 902,
+  "heightMM": 350,
+  "guidesV": [
+   15,
+   95,
+   98,
+   188,
+   191,
+   491,
+   494,
+   584,
+   587.1,
+   887.1
+  ],
+  "guidesH": [
+   15,
+   335
+  ]
+ },
+ {
+  "id": "CAPA A4 - GARRA 65mm - Fechamento Magnético - Impressão Interna",
+  "file": "A4/65mm/Fechamento Magnético/CAPA A4 - GARRA 65mm - Fechamento Magnético - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A4",
+  "garra": 65,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 900,
+  "heightMM": 310,
+  "guidesV": [
+   14,
+   99,
+   102,
+   402,
+   405,
+   495,
+   498,
+   798,
+   801,
+   886
+  ],
+  "guidesH": []
+ },
+ {
+  "id": "CAPA A4 - GARRA 65mm - Fechamento Magnético",
+  "file": "A4/65mm/Fechamento Magnético/CAPA A4 - GARRA 65mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A4",
+  "garra": 65,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 912,
+  "heightMM": 350,
+  "guidesV": [
+   15,
+   105,
+   108,
+   258,
+   408,
+   411,
+   501,
+   504,
+   654.1,
+   804,
+   807,
+   897
+  ],
+  "guidesH": [
+   15,
+   335
+  ]
+ },
+ {
+  "id": "CAPA A4 GARRA 65mm sem abas",
+  "file": "A4/65mm/Fechamento Simples/CAPA A4 GARRA 65mm sem abas.psd",
+  "part": "capa",
+  "size": "A4",
+  "garra": 65,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 726,
+  "heightMM": 350,
+  "guidesV": [
+   15,
+   315,
+   318,
+   408,
+   411,
+   711
+  ],
+  "guidesH": [
+   15,
+   335
+  ]
+ },
+ {
+  "id": "CAPA A5 EXTRA WIDE 35mm - Fechamento Magnético",
+  "file": "A5 EXTRA WIDE/35mm/CAPA A5 EXTRA WIDE 35mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A5 EXTRA WIDE",
+  "garra": 35,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 726,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   70,
+   73,
+   333,
+   336,
+   391,
+   394,
+   654,
+   657,
+   712
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "Folha de 7 bolsos - CAPA A5 EXTRA WIDE 35mm - Fechamento Magnético",
+  "file": "A5 EXTRA WIDE/35mm/Folha de 7 bolsos - CAPA A5 EXTRA WIDE 35mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A5 EXTRA WIDE",
+  "garra": 35,
+  "closure": "magnetico",
+  "variant": "7 bolsos",
+  "widthMM": 807,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   70,
+   73,
+   373,
+   376,
+   431,
+   434,
+   734,
+   737,
+   792
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "Capa A5 EXTRA WIDE 50mm - Fechamento Magnético - Impressão Interna",
+  "file": "A5 EXTRA WIDE/50mm/Capa A5 EXTRA WIDE 50mm - Fechamento Magnético - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A5 EXTRA WIDE",
+  "garra": 50,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 800,
+  "heightMM": 225,
+  "guidesV": [
+   9,
+   79,
+   82,
+   222,
+   362,
+   365,
+   435,
+   438,
+   578,
+   718,
+   721,
+   791
+  ],
+  "guidesH": [
+   -5,
+   230
+  ]
+ },
+ {
+  "id": "Capa A5 EXTRA WIDE 50mm - Fechamento Magnético",
+  "file": "A5 EXTRA WIDE/50mm/Capa A5 EXTRA WIDE 50mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A5 EXTRA WIDE",
+  "garra": 50,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 812,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   85,
+   88,
+   368,
+   371,
+   441,
+   444,
+   724,
+   727,
+   797
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 EXTRA WIDE GARRA 65mm- Fechamento Magnético - Aba frontal",
+  "file": "A5 EXTRA WIDE/65mm/CAPA A5 EXTRA WIDE GARRA 65mm- Fechamento Magnético - Aba frontal .psd",
+  "part": "capa",
+  "size": "A5 EXTRA WIDE",
+  "garra": 65,
+  "closure": "aba-frontal",
+  "variant": null,
+  "widthMM": 847,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   80,
+   83,
+   173,
+   176,
+   316.1,
+   456,
+   459,
+   549,
+   552,
+   659.6,
+   767,
+   832
+  ],
+  "guidesH": [
+   15,
+   132.5,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 EXTRA WIDE GARRA 65mm- Fechamento Magnético",
+  "file": "A5 EXTRA WIDE/65mm/CAPA A5 EXTRA WIDE GARRA 65mm- Fechamento Magnético.psb",
+  "part": "capa",
+  "size": "A5 EXTRA WIDE",
+  "garra": 65,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 912,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   105,
+   108,
+   408,
+   411,
+   501,
+   504,
+   804,
+   807,
+   897
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - Garra 30mm - Fechamento Magnético - Impressão Interna",
+  "file": "A5 WIDE/Garra 30mm/CAPA A5 WIDE - Garra 30mm - Fechamento Magnético - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A5 WIDE",
+  "garra": 30,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 630,
+  "heightMM": 225,
+  "guidesV": [
+   9,
+   59,
+   62,
+   287,
+   290,
+   340,
+   343,
+   568,
+   571,
+   621
+  ],
+  "guidesH": [
+   -5,
+   230
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - Garra 30mm - Fechamento Magnético",
+  "file": "A5 WIDE/Garra 30mm/CAPA A5 WIDE - Garra 30mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 30,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 642,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   65,
+   68,
+   293,
+   296,
+   346,
+   349,
+   574,
+   577,
+   627
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - Garra 35mm - Fechamento Magnético - Aba Frontal",
+  "file": "A5 WIDE/Garra 35mm/Fechamento Magnetico/CAPA A5 WIDE - Garra 35mm - Fechamento Magnético - Aba Frontal.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 35,
+  "closure": "aba-frontal",
+  "variant": null,
+  "widthMM": 652,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   75,
+   78,
+   133,
+   136,
+   356,
+   359,
+   414,
+   417,
+   637
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - Garra 35mm - Fechamento Magnético - Impressão Interna",
+  "file": "A5 WIDE/Garra 35mm/Fechamento Magnetico/CAPA A5 WIDE - Garra 35mm - Fechamento Magnético - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A5 WIDE",
+  "garra": 35,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 630,
+  "heightMM": 225,
+  "guidesV": [
+   6.5,
+   61.5,
+   64.5,
+   174.5,
+   284.6,
+   287.5,
+   342.5,
+   345.5,
+   455.5,
+   565.6,
+   568.5,
+   623.5
+  ],
+  "guidesH": [
+   -5,
+   112.5,
+   230
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - Garra 35mm - Fechamento Magnético",
+  "file": "A5 WIDE/Garra 35mm/Fechamento Magnetico/CAPA A5 WIDE - Garra 35mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 35,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 647,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   70,
+   73,
+   293,
+   296,
+   351,
+   354,
+   574,
+   577,
+   632
+  ],
+  "guidesH": [
+   15,
+   132.5,
+   250
+  ]
+ },
+ {
+  "id": "A5 WIDE 35mm - Fechamento Simples",
+  "file": "A5 WIDE/Garra 35mm/Fechamento Simples/A5 WIDE 35mm - Fechamento Simples.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 35,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 531,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   235,
+   238,
+   293,
+   296,
+   516
+  ],
+  "guidesH": [
+   15,
+   132.5,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - GARRA 50mm - Fechamento Magnético - Impressão Interna",
+  "file": "A5 WIDE/Garra 50mm/Fechamento Magnético/CAPA A5 WIDE - GARRA 50mm - Fechamento Magnético - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A5 WIDE",
+  "garra": 50,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 690,
+  "heightMM": 245,
+  "guidesV": [
+   9.1,
+   79.1,
+   82.1,
+   307.1,
+   310.1,
+   380.1,
+   383.1,
+   608.1,
+   611.1,
+   681.1
+  ],
+  "guidesH": [
+   -5,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - GARRA 50mm - Fechamento Magnético",
+  "file": "A5 WIDE/Garra 50mm/Fechamento Magnético/CAPA A5 WIDE - GARRA 50mm - Fechamento Magnético.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 50,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 702,
+  "heightMM": 285,
+  "guidesV": [
+   15,
+   85,
+   88,
+   313,
+   316,
+   386,
+   389,
+   614,
+   617,
+   687
+  ],
+  "guidesH": [
+   15,
+   270
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - GARRA 50mm - Fechamento Simples - Impressão Interna",
+  "file": "A5 WIDE/Garra 50mm/Fechamento Simples/CAPA A5 WIDE - GARRA 50mm - Fechamento Simples - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A5 WIDE",
+  "garra": 50,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 540,
+  "heightMM": 245,
+  "guidesV": [
+   7.1,
+   232.1,
+   235.1,
+   305.1,
+   308.1,
+   533.1,
+   606.1
+  ],
+  "guidesH": [
+   -5,
+   250
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - GARRA 50mm - Fechamento Simples",
+  "file": "A5 WIDE/Garra 50mm/Fechamento Simples/CAPA A5 WIDE - GARRA 50mm - Fechamento Simples.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 50,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 556,
+  "heightMM": 285,
+  "guidesV": [
+   15,
+   240,
+   243,
+   313,
+   316,
+   541,
+   614
+  ],
+  "guidesH": [
+   15,
+   270
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - GARRA 65mm - Fechamento Magnético",
+  "file": "A5 WIDE/Garra 65mm/Fechamento Magnético/CAPA A5 WIDE - GARRA 65mm - Fechamento Magnético.psb",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 65,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 792,
+  "heightMM": 285,
+  "guidesV": [
+   15,
+   105,
+   108,
+   348,
+   351,
+   441,
+   444,
+   684.1,
+   687,
+   777.1
+  ],
+  "guidesH": [
+   15,
+   270
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE - Garra 65mm - Fechamento Magnético - Impressão Interna",
+  "file": "A5 WIDE/Garra 65mm/Fechamento Magnético/CAPA A5 WIDE - Garra 65mm - Fechamento Magnético - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A5 WIDE",
+  "garra": 65,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 770,
+  "heightMM": 245,
+  "guidesV": [
+   85,
+   88,
+   328,
+   331,
+   421,
+   423.9,
+   664,
+   667,
+   757
+  ],
+  "guidesH": []
+ },
+ {
+  "id": "Capa A5 Wide - Garra 65mm - Fechamento Magnético - aba frontal",
+  "file": "A5 WIDE/Garra 65mm/Fechamento Magnético/Capa A5 Wide - Garra 65mm - Fechamento Magnético - aba frontal.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 65,
+  "closure": "aba-frontal",
+  "variant": null,
+  "widthMM": 767,
+  "heightMM": 285,
+  "guidesV": [
+   15,
+   80,
+   83,
+   173,
+   176,
+   416,
+   419,
+   509,
+   512,
+   752
+  ],
+  "guidesH": [
+   15,
+   270
+  ]
+ },
+ {
+  "id": "CAPA A5 WIDE GARRA 65mm - Fechamento Simples",
+  "file": "A5 WIDE/Garra 65mm/Fechamento Simples/CAPA A5 WIDE GARRA 65mm - Fechamento Simples.psd",
+  "part": "capa",
+  "size": "A5 WIDE",
+  "garra": 65,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 606,
+  "heightMM": 285,
+  "guidesV": [
+   15,
+   255,
+   258.1,
+   348.1,
+   351,
+   591.1
+  ],
+  "guidesH": [
+   15,
+   270
+  ]
+ },
+ {
+  "id": "BINDER A5 G30mm - Impressão Interna",
+  "file": "A5/Fechamento Magnético/BINDER A5 G30mm - Impressão Interna.psd",
+  "part": "interna",
+  "size": "A5",
+  "garra": 30,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 530,
+  "heightMM": 225,
+  "guidesV": [
+   9,
+   49,
+   52,
+   242,
+   245,
+   285,
+   288,
+   478,
+   481,
+   521
+  ],
+  "guidesH": [
+   -5,
+   230
+  ]
+ },
+ {
+  "id": "BINDER A5 G30mm",
+  "file": "A5/Fechamento Magnético/BINDER A5 G30mm.psd",
+  "part": "capa",
+  "size": "A5",
+  "garra": 30,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 542,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   55,
+   58,
+   248,
+   251,
+   291,
+   294,
+   484,
+   487,
+   527
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "BINDER A5 G30mm - sem abas",
+  "file": "A5/Fechamento Simples/BINDER A5 G30mm - sem abas.psd",
+  "part": "capa",
+  "size": "A5",
+  "garra": 30,
+  "closure": "simples",
+  "variant": null,
+  "widthMM": 456,
+  "heightMM": 265,
+  "guidesV": [
+   15,
+   205,
+   208,
+   248,
+   251,
+   441,
+   484
+  ],
+  "guidesH": [
+   15,
+   250
+  ]
+ },
+ {
+  "id": "A8 - Fechamento Magnético - Aba Frontal",
+  "file": "A8/A8 - Fechamento Magnético - Aba Frontal.psd",
+  "part": "capa",
+  "size": "A8",
+  "garra": 20,
+  "closure": "aba-frontal",
+  "variant": null,
+  "widthMM": 392,
+  "heightMM": 170,
+  "guidesV": [
+   15,
+   45,
+   48,
+   78,
+   81,
+   211,
+   214,
+   244,
+   247,
+   377
+  ],
+  "guidesH": [
+   15,
+   155
+  ]
+ },
+ {
+  "id": "capa a8",
+  "file": "A8/capa a8.psd",
+  "part": "capa",
+  "size": "A8",
+  "garra": 20,
+  "closure": "magnetico",
+  "variant": null,
+  "widthMM": 492,
+  "heightMM": 190,
+  "guidesV": [
+   15,
+   65,
+   68,
+   218,
+   221,
+   271,
+   274,
+   424,
+   427,
+   477
+  ],
+  "guidesH": [
+   15,
+   175
+  ]
+ },
+ {
+  "id": "LUVA A4 50mm",
+  "file": "LUVAS/LUVA A4 50mm.psd",
+  "part": "luva",
+  "size": "A4",
+  "garra": 50,
+  "closure": null,
+  "variant": null,
+  "widthMM": 740,
+  "heightMM": 495,
+  "guidesV": [
+   20,
+   327.9,
+   411.9,
+   720
+  ],
+  "guidesH": [
+   83,
+   412
+  ]
+ },
+ {
+  "id": "LUVA A4 65mm",
+  "file": "LUVAS/LUVA A4 65mm.psd",
+  "part": "luva",
+  "size": "A4",
+  "garra": 65,
+  "closure": null,
+  "variant": null,
+  "widthMM": 760,
+  "heightMM": 535,
+  "guidesV": [
+   20,
+   328,
+   432,
+   740
+  ],
+  "guidesH": [
+   103,
+   432.1
+  ]
+ },
+ {
+  "id": "LUVA A4 WIDE 65mm",
+  "file": "LUVAS/LUVA A4 WIDE 65mm.psd",
+  "part": "luva",
+  "size": "A4 WIDE",
+  "garra": 65,
+  "closure": null,
+  "variant": null,
+  "widthMM": 904,
+  "heightMM": 556,
+  "guidesV": [
+   20,
+   399.9,
+   503.9,
+   884
+  ],
+  "guidesH": [
+   103,
+   453
+  ]
+ },
+ {
+  "id": "LUVA A5 Extra Wide 35",
+  "file": "LUVAS/LUVA A5 Extra Wide 35.psd",
+  "part": "luva",
+  "size": "A5 EXTRA WIDE",
+  "garra": 35,
+  "closure": null,
+  "variant": null,
+  "widthMM": 645,
+  "heightMM": 380,
+  "guidesV": [
+   20,
+   287.9,
+   357,
+   625
+  ],
+  "guidesH": [
+   68,
+   312
+  ]
+ },
+ {
+  "id": "LUVA A5 Extra Wide 50",
+  "file": "LUVAS/LUVA A5 Extra Wide 50.psd",
+  "part": "luva",
+  "size": "A5 EXTRA WIDE",
+  "garra": 50,
+  "closure": null,
+  "variant": null,
+  "widthMM": 700,
+  "heightMM": 410,
+  "guidesV": [
+   20,
+   308,
+   392,
+   680
+  ],
+  "guidesH": [
+   83,
+   327
+  ]
+ },
+ {
+  "id": "LUVA A5 Extra Wide 65",
+  "file": "LUVAS/LUVA A5 Extra Wide 65.psd",
+  "part": "luva",
+  "size": "A5 EXTRA WIDE",
+  "garra": 65,
+  "closure": null,
+  "variant": null,
+  "widthMM": 760,
+  "heightMM": 410,
+  "guidesV": [
+   20,
+   328,
+   432,
+   740
+  ],
+  "guidesH": [
+   83,
+   327
+  ]
+ },
+ {
+  "id": "LUVA A5",
+  "file": "LUVAS/LUVA A5.psd",
+  "part": "luva",
+  "size": "A5",
+  "garra": 30,
+  "closure": null,
+  "variant": null,
+  "widthMM": 492,
+  "heightMM": 350,
+  "guidesV": [
+   20,
+   219,
+   273,
+   472.1
+  ],
+  "guidesH": [
+   53,
+   297
+  ]
+ },
+ {
+  "id": "LUVA A5W30",
+  "file": "LUVAS/LUVA A5W30.psd",
+  "part": "luva",
+  "size": "A5 WIDE",
+  "garra": 30,
+  "closure": null,
+  "variant": null,
+  "widthMM": 570,
+  "heightMM": 370,
+  "guidesV": [
+   20,
+   253,
+   317,
+   550
+  ],
+  "guidesH": [
+   63,
+   307
+  ]
+ },
+ {
+  "id": "LUVA A5W35",
+  "file": "LUVAS/LUVA A5W35.psd",
+  "part": "luva",
+  "size": "A5 WIDE",
+  "garra": 35,
+  "closure": null,
+  "variant": null,
+  "widthMM": 565,
+  "heightMM": 380,
+  "guidesV": [
+   20,
+   248,
+   317,
+   545
+  ],
+  "guidesH": [
+   68,
+   312
+  ]
+ },
+ {
+  "id": "LUVA A5W50",
+  "file": "LUVAS/LUVA A5W50.psd",
+  "part": "luva",
+  "size": "A5 WIDE",
+  "garra": 50,
+  "closure": null,
+  "variant": null,
+  "widthMM": 590,
+  "heightMM": 430,
+  "guidesV": [
+   20,
+   253,
+   337,
+   570
+  ],
+  "guidesH": [
+   83,
+   347
+  ]
+ },
+ {
+  "id": "LUVA A5W65",
+  "file": "LUVAS/LUVA A5W65.psd",
+  "part": "luva",
+  "size": "A5 WIDE",
+  "garra": 65,
+  "closure": null,
+  "variant": null,
+  "widthMM": 640,
+  "heightMM": 470,
+  "guidesV": [
+   20,
+   268,
+   372.1,
+   620
+  ],
+  "guidesH": [
+   103,
+   366.9
+  ]
+ }
+]

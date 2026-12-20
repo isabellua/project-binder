@@ -1,0 +1,361 @@
+// Monta o binder e a luva em 3D a partir da planificação (unidades: mm).
+import * as THREE from 'three';
+import type { CoverLayout, LuvaLayout, Panel, RingSpec, Role } from './layout';
+
+export const BOARD = 2; // espessura do papelão (mm)
+const PAPER = '#f3efe6';
+const PX_PER_MM = 4;
+
+export interface Art { canvas: HTMLCanvasElement; layout: CoverLayout }
+
+interface Hinge { group: THREE.Group; sign: number; kind: 'spine' | 'flap'; }
+interface Offset { mesh: THREE.Object3D; dz: number }
+
+export interface BinderModel {
+  root: THREE.Group;
+  setOpen(t: number): void;
+  closedSize: { spine: number; length: number; height: number };
+  dispose(): void;
+}
+
+const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+
+function makeTexture(c: HTMLCanvasElement, aniso: number): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = aniso;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/** Desenha o "gabarito" quando ainda não há arquivo: cada faixa com nome e medida. */
+export function placeholderCover(l: CoverLayout, interna = false): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = Math.round(l.widthMM * PX_PER_MM);
+  c.height = Math.round(l.heightMM * PX_PER_MM);
+  const g = c.getContext('2d')!;
+  g.scale(PX_PER_MM, PX_PER_MM);
+  g.fillStyle = interna ? '#f6e7ee' : '#d9d2c3';
+  g.fillRect(0, 0, l.widthMM, l.heightMM);
+  const colors: Record<Role, string> = {
+    capa: '#f2b8c6', contracapa: '#b9d3ee', lombada: '#f7e38a', orelhaOculta: '#cfc6e8',
+    orelhaParede: '#a8dcc0', parede: '#a8dcc0', aba: '#f5c49a',
+  };
+  const names: Record<Role, string> = {
+    capa: 'CAPA', contracapa: 'CONTRACAPA', lombada: 'LOMBADA', orelhaOculta: 'ORELHA OCULTA',
+    orelhaParede: 'ORELHA (PAREDE)', parede: 'PAREDE', aba: 'ABA FRONTAL',
+  };
+  for (const p of l.panels) {
+    g.fillStyle = interna ? '#fff7fa' : colors[p.role];
+    g.fillRect(p.x0, l.top, p.x1 - p.x0, l.bottom - l.top);
+    g.save();
+    g.translate((p.x0 + p.x1) / 2, (l.top + l.bottom) / 2);
+    const w = p.x1 - p.x0;
+    if (w < 70) g.rotate(-Math.PI / 2);
+    g.fillStyle = '#3a2a2f';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const fs = Math.max(4, Math.min(12, (w < 70 ? (l.bottom - l.top) : w) / 12));
+    g.font = `700 ${fs}px system-ui, sans-serif`;
+    g.fillText((interna ? 'INTERNA · ' : '') + names[p.role], 0, -fs * 0.7);
+    g.font = `400 ${fs * 0.8}px system-ui, sans-serif`;
+    g.fillText(`${Math.round(w)} × ${Math.round(l.bottom - l.top)} mm`, 0, fs * 0.7);
+    g.restore();
+  }
+  return c;
+}
+
+export function placeholderLuva(l: LuvaLayout): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = Math.round(l.widthMM * PX_PER_MM);
+  c.height = Math.round(l.heightMM * PX_PER_MM);
+  const g = c.getContext('2d')!;
+  g.scale(PX_PER_MM, PX_PER_MM);
+  g.fillStyle = '#e9d6dd';
+  g.fillRect(0, 0, l.widthMM, l.heightMM);
+  const parts: [[number, number], string, string][] = [[l.face1, '#c9b3e6', 'FACE 1'], [l.fundo, '#f7e38a', 'FUNDO'], [l.face2, '#b9d3ee', 'FACE 2']];
+  for (const [[a, b], col, name] of parts) {
+    g.fillStyle = col;
+    g.fillRect(a, l.top, b - a, l.bottom - l.top);
+    g.fillStyle = '#3a2a2f';
+    g.textAlign = 'center';
+    g.font = '700 10px system-ui, sans-serif';
+    g.fillText(`LUVA · ${name}`, (a + b) / 2, (l.top + l.bottom) / 2);
+  }
+  return c;
+}
+
+/**
+ * Binder: corrente de dobradiças a partir da lombada.
+ * Lado de fora da placa = +z local, lado de dentro = -z; dobrar = girar em Y.
+ */
+export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; count: number } | null, aniso = 8): BinderModel {
+  const L = ext.layout;
+  const P = L.panels;
+  const W = L.widthMM, H = L.heightMM;
+  const Hb = L.bottom - L.top;
+  const extTex = makeTexture(ext.canvas, aniso);
+  const extMat = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.6, metalness: 0 });
+  const disposables: { dispose(): void }[] = [extTex, extMat];
+
+  const hinge = (i: number) => (P[i].x1 + P[i + 1].x0) / 2; // entre placa i e i+1
+  const Li = P.findIndex(p => p.role === 'lombada');
+
+  const root = new THREE.Group();
+  const hinges: Hinge[] = [];
+  const offsets: Offset[] = [];
+  const groupsByRole = new Map<Role, { group: THREE.Group; pivot: number }>();
+
+  function panelMesh(p: Panel, a: number, b: number, pivot: number): THREE.Mesh {
+    const w = b - a;
+    const geo = new THREE.BoxGeometry(w, Hb, BOARD);
+    geo.translate((a + b) / 2 - pivot, 0, -BOARD / 2);
+    const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i);
+      const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i);
+      const xf = lx + pivot;
+      if (nz < -0.5) { // dentro: textura própria da placa
+        uv.setXY(i, (xf - a) / w, (ly + Hb / 2) / Hb);
+        continue;
+      }
+      let xi = xf, yi = L.top + (Hb / 2 - ly);
+      if (ny > 0.5) yi = L.top + lz;            // borda de cima: margem acima da guia
+      else if (ny < -0.5) yi = L.bottom - lz;   // borda de baixo
+      else if (nx > 0.5) xi = xf - lz;          // borda lateral
+      else if (nx < -0.5) xi = xf + lz;
+      uv.setXY(i, xi / W, 1 - yi / H);
+    }
+    const inside = insideCanvas(p, a, b);
+    const inTex = makeTexture(inside, aniso);
+    const inMat = new THREE.MeshStandardMaterial({ map: inTex, roughness: 0.8 });
+    disposables.push(geo, inTex, inMat);
+    // ordem dos grupos do BoxGeometry: +x, -x, +y, -y, +z, -z
+    const mesh = new THREE.Mesh(geo, [extMat, extMat, extMat, extMat, extMat, inMat]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  /** Lado de dentro: dobra da margem (turn-in) + impressão interna por cima. */
+  function insideCanvas(p: Panel, a: number, b: number): HTMLCanvasElement {
+    const w = b - a;
+    const c = document.createElement('canvas');
+    c.width = Math.max(2, Math.round(w * PX_PER_MM));
+    c.height = Math.max(2, Math.round(Hb * PX_PER_MM));
+    const g = c.getContext('2d')!;
+    g.scale(PX_PER_MM, PX_PER_MM);
+    g.fillStyle = PAPER;
+    g.fillRect(0, 0, w, Hb);
+    const s = ext.canvas.width / W; // px por mm do arquivo
+    const turnT = Math.max(0, L.top - BOARD), turnB = Math.max(0, H - L.bottom - BOARD);
+    const drawFlipped = (sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number, fx: boolean, fy: boolean) => {
+      if (sw <= 0 || sh <= 0) return;
+      g.save();
+      g.translate(dx + (fx ? dw : 0), dy + (fy ? dh : 0));
+      g.scale(fx ? -1 : 1, fy ? -1 : 1);
+      g.drawImage(ext.canvas, sx * s, sy * s, sw * s, sh * s, 0, 0, dw, dh);
+      g.restore();
+    };
+    // margens de cima/baixo dobradas para dentro
+    drawFlipped(a, L.top - BOARD - turnT, w, turnT, 0, 0, w, turnT, false, true);
+    drawFlipped(a, L.bottom + BOARD, w, turnB, 0, Hb - turnB, w, turnB, false, true);
+    // pontas livres (sem dobradiça)
+    if (Math.abs(a - p.x0) < 0.01) { const t = Math.max(0, p.x0 - BOARD); drawFlipped(p.x0 - BOARD - t, L.top, t, Hb, 0, 0, t, Hb, true, false); }
+    if (Math.abs(b - p.x1) < 0.01) { const t = Math.max(0, W - p.x1 - BOARD); drawFlipped(p.x1 + BOARD, L.top, t, Hb, w - t, 0, t, Hb, true, false); }
+
+    if (int) {
+      const ip = int.layout.panels.find(q => q.role === p.role);
+      if (ip) {
+        const IW = int.layout.widthMM, IH = int.layout.heightMM;
+        const si = int.canvas.width / IW;
+        const pc = (p.x0 + p.x1) / 2, ic = (ip.x0 + ip.x1) / 2;
+        // interna é vista por dentro: espelhada em x. Destino [a,b] -> origem [ic-(b-pc), ic-(a-pc)]
+        let sx0 = ic - (b - pc), sx1 = ic - (a - pc);
+        let dx0 = 0, dx1 = w;
+        if (sx0 < 0) { dx1 -= -sx0; sx0 = 0; }
+        if (sx1 > IW) { dx0 += sx1 - IW; sx1 = IW; }
+        const dy = Hb / 2 - IH / 2;
+        let sy0 = 0, sy1 = IH, dy0 = dy, dy1 = dy + IH;
+        if (dy0 < 0) { sy0 -= dy0; dy0 = 0; }
+        if (dy1 > Hb) { sy1 -= dy1 - Hb; dy1 = Hb; }
+        if (sx1 > sx0 && sy1 > sy0) {
+          g.save();
+          g.translate(dx1, dy0);
+          g.scale(-1, 1);
+          g.drawImage(int.canvas, sx0 * si, sy0 * si, (sx1 - sx0) * si, (sy1 - sy0) * si, 0, 0, dx1 - dx0, dy1 - dy0);
+          g.restore();
+        }
+      }
+    }
+    return c;
+  }
+
+  // lombada (fixa)
+  const spinePivot = hinge(Li - 1);
+  const spine = new THREE.Group();
+  spine.add(panelMesh(P[Li], hinge(Li - 1), hinge(Li), spinePivot));
+  root.add(spine);
+  groupsByRole.set('lombada', { group: spine, pivot: spinePivot });
+
+  // lado direito (capa e o que vier depois)
+  let parent = spine, parentPivot = spinePivot;
+  for (let k = Li + 1; k < P.length; k++) {
+    const pivot = hinge(k - 1);
+    const g = new THREE.Group();
+    g.position.x = pivot - parentPivot;
+    parent.add(g);
+    const m = panelMesh(P[k], pivot, k < P.length - 1 ? hinge(k) : P[k].x1, pivot);
+    g.add(m);
+    hinges.push({ group: g, sign: 1, kind: k === Li + 1 ? 'spine' : 'flap' });
+    groupsByRole.set(P[k].role, { group: g, pivot });
+    if (P[k].role === 'aba') offsets.push({ mesh: m, dz: BOARD + 0.3 });
+    parent = g; parentPivot = pivot;
+  }
+  // lado esquerdo (contracapa e o que vier antes)
+  parent = spine; parentPivot = spinePivot;
+  for (let k = Li - 1; k >= 0; k--) {
+    const pivot = hinge(k);
+    const g = new THREE.Group();
+    g.position.x = pivot - parentPivot;
+    parent.add(g);
+    const m = panelMesh(P[k], k > 0 ? hinge(k - 1) : P[k].x0, pivot, pivot);
+    g.add(m);
+    hinges.push({ group: g, sign: -1, kind: k === Li - 1 ? 'spine' : 'flap' });
+    groupsByRole.set(P[k].role, { group: g, pivot });
+    if (P[k].role === 'orelhaOculta') offsets.push({ mesh: m, dz: -(BOARD + 0.3) });
+    if (P[k].role === 'aba') offsets.push({ mesh: m, dz: BOARD + 0.3 });
+    parent = g; parentPivot = pivot;
+  }
+
+  if (rings) disposables.push(...addRings(rings.spec, rings.count, Hb, groupsByRole, hinge(Li) - hinge(Li - 1)));
+
+  const spineW = hinge(Li) - hinge(Li - 1);
+  const capa = P[Li + 1];
+  const length = (P.length > Li + 2 ? hinge(Li + 1) : capa.x1) - hinge(Li);
+
+  function setOpen(t: number) {
+    const flap = 1 - smooth(t / 0.4);
+    const cover = 1 - smooth((t - 0.3) / 0.7);
+    for (const h of hinges) h.group.rotation.y = h.sign * (Math.PI / 2) * (h.kind === 'spine' ? cover : flap);
+    for (const o of offsets) o.mesh.position.z = o.dz * flap;
+  }
+  setOpen(0);
+
+  // centraliza o binder fechado na origem
+  root.position.set(-spineW / 2, 0, length / 2);
+
+  return {
+    root, setOpen,
+    closedSize: { spine: spineW, length, height: Hb },
+    dispose() { disposables.forEach(d => d.dispose()); },
+  };
+}
+
+function addRings(spec: RingSpec, count: number, Hb: number, groups: Map<Role, { group: THREE.Group; pivot: number }>, spineW: number) {
+  const metal = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.22 });
+  const out: { dispose(): void }[] = [metal];
+  const d = spec.diameter;
+  const tube = d <= 25 ? 1.1 : d <= 40 ? 1.5 : 2;
+
+  let ys: number[];
+  if (count === 2) ys = [-1, 1].map(k => k * Math.min(40, Hb * 0.2));
+  else if (count === 3) { const s = Math.min(108, Hb * 0.3); ys = [-s, 0, s]; }
+  else if (count === 4) { const s = Hb >= 280 ? 80 : Hb * 0.24; ys = [-1.5, -0.5, 0.5, 1.5].map(k => k * s); }
+  else if (count === 6) { const c = Hb * 0.3, p = Math.min(9.5, Hb * 0.06); ys = [-c - p, -c + p, -p, p, c - p, c + p]; }
+  else { ys = Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * (Hb * 0.7) / Math.max(1, count - 1)); }
+  const span = Math.max(...ys) - Math.min(...ys);
+
+  const group = new THREE.Group();
+  if (spec.type === 'O') {
+    const g = groups.get('lombada')!;
+    const cx = spineW / 2;
+    const plate = new THREE.BoxGeometry(Math.min(spineW - 6, 18), span + 30, 1.6);
+    plate.translate(cx, 0, -BOARD - 0.8);
+    const torus = new THREE.TorusGeometry(d / 2, tube, 16, 64);
+    torus.rotateX(Math.PI / 2);
+    group.add(new THREE.Mesh(plate, metal));
+    for (const y of ys) {
+      const m = new THREE.Mesh(torus, metal);
+      m.position.set(cx, y, -BOARD - 1.6 - d / 2 + tube);
+      m.castShadow = true;
+      group.add(m);
+    }
+    out.push(plate, torus);
+    g.group.add(group);
+  } else {
+    const g = groups.get('contracapa')!;
+    const x0 = -9; // perna reta do D perto da lombada
+    const z0 = -BOARD - 1.6;
+    const r = d / 2;
+    const path = new THREE.CurvePath<THREE.Vector3>();
+    path.add(new THREE.LineCurve3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x0, 0, z0 - d)));
+    const arc = new THREE.EllipseCurve(x0, z0 - r, r * 1.05, r, Math.PI / 2, -Math.PI / 2, false, 0);
+    const pts = arc.getPoints(40).map(p => new THREE.Vector3(p.x, 0, p.y));
+    // EllipseCurve vai de +90° a -90° passando por 180° (lado -x, longe da lombada)
+    path.add(new THREE.CatmullRomCurve3(pts.reverse()));
+    const ring = new THREE.TubeGeometry(path, 80, tube, 12, false);
+    const plate = new THREE.BoxGeometry(22, span + 30, 1.6);
+    plate.translate(x0 - 6, 0, -BOARD - 0.8);
+    group.add(new THREE.Mesh(plate, metal));
+    for (const y of ys) {
+      const m = new THREE.Mesh(ring, metal);
+      m.position.y = y;
+      m.castShadow = true;
+      group.add(m);
+    }
+    out.push(plate, ring);
+    g.group.add(group);
+  }
+  return out;
+}
+
+export interface LuvaModel { root: THREE.Group; size: { w: number; h: number; d: number }; dispose(): void }
+
+export function buildLuva(canvas: HTMLCanvasElement, l: LuvaLayout, aniso = 8): LuvaModel {
+  const W = l.widthMM, H = l.heightMM;
+  const fw = l.face1[1] - l.face1[0];
+  const fh = l.bottom - l.top;
+  const D = l.fundo[1] - l.fundo[0];
+  const tex = makeTexture(canvas, aniso);
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+  const paper = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.85 });
+  const root = new THREE.Group();
+  const geos: THREE.BufferGeometry[] = [];
+  const uvOf = (x: number, y: number) => [Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, 1 - y / H))];
+
+  type V = [number, number, number];
+  function quad(pts: V[], img: [number, number][], normal: V) {
+    const vec = pts.map(p => new THREE.Vector3(...p));
+    const n = new THREE.Vector3(...normal);
+    const cross = new THREE.Vector3().subVectors(vec[1], vec[0]).cross(new THREE.Vector3().subVectors(vec[2], vec[0]));
+    let idx = [0, 1, 2, 0, 2, 3];
+    if (cross.dot(n) < 0) idx = [0, 2, 1, 0, 3, 2];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vec.flatMap(v => [v.x, v.y, v.z]), 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(img.flatMap(([x, y]) => uvOf(x, y)), 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const outer = new THREE.Mesh(geo, mat);
+    outer.castShadow = true;
+    // lado de dentro, deslocado pela espessura
+    const geoIn = geo.clone();
+    geoIn.translate(-n.x * BOARD, -n.y * BOARD, -n.z * BOARD);
+    geoIn.setIndex([idx[0], idx[2], idx[1], idx[3], idx[5], idx[4]]);
+    geoIn.computeVertexNormals();
+    root.add(outer, new THREE.Mesh(geoIn, paper));
+    geos.push(geo, geoIn);
+  }
+  const x = D / 2, y = fh / 2, z = fw / 2;
+  const [a1, b1] = l.face1, [af, bf] = l.fundo, [a2, b2] = l.face2;
+  const T = l.top, B = l.bottom;
+  quad([[x, y, z], [x, y, -z], [x, -y, -z], [x, -y, z]], [[a1, T], [b1, T], [b1, B], [a1, B]], [1, 0, 0]);
+  quad([[x, y, -z], [-x, y, -z], [-x, -y, -z], [x, -y, -z]], [[af, T], [bf, T], [bf, B], [af, B]], [0, 0, -1]);
+  quad([[-x, y, -z], [-x, y, z], [-x, -y, z], [-x, -y, -z]], [[a2, T], [b2, T], [b2, B], [a2, B]], [-1, 0, 0]);
+  quad([[x, y, z], [x, y, -z], [-x, y, -z], [-x, y, z]], [[a1, T], [b1, T], [b1, T - D], [a1, T - D]], [0, 1, 0]);
+  quad([[x, -y, z], [x, -y, -z], [-x, -y, -z], [-x, -y, z]], [[a1, B], [b1, B], [b1, B + D], [a1, B + D]], [0, -1, 0]);
+  return {
+    root, size: { w: fw, h: fh, d: D },
+    dispose() { tex.dispose(); mat.dispose(); paper.dispose(); geos.forEach(g => g.dispose()); },
+  };
+}
