@@ -138,6 +138,7 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
     const mesh = new THREE.Mesh(geo, [extMat, extMat, extMat, extMat, extMat, inMat]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.name = p?.role ?? '';
     return mesh;
   }
 
@@ -199,20 +200,24 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
    * Cada dobra gira 90° em torno de um eixo calculado para levar a placa da posição
    * planificada até a posição exata em que ela fica no binder fechado:
    * - capa/contracapa: face interna encostada na ponta da lombada;
-   * - parede (orelha da capa, ou parede da aba frontal): por fora das pontas das capas,
-   *   cobrindo a ponta da capa oposta até a quina; o tecido do vinco fecha a quina do seu lado;
-   * - orelha oculta: entre as capas, rente às pontas delas, atrás da parede;
+   * - orelha oculta: dobra por fora das pontas das capas, encostada nelas, rente à face
+   *   externa da contracapa;
+   * - orelha parede (magnético): fecha por cima da orelha oculta, rente à face externa da capa;
+   *   como tem a largura da lombada, não alcança a face externa da contracapa e deixa um vão
+   *   na quina da contracapa (como no binder real);
+   * - parede (aba frontal): por fora das pontas das capas, cobrindo a ponta da capa até a quina;
+   *   o tecido do vinco fecha a quina do seu lado;
    * - aba frontal: contorna a ponta da parede e deita sobre a face externa da capa.
    * Coordenadas "u" = x no sentido de crescimento da corrente; z = 0 na face externa.
    */
-  type Fold = 'wrap' | 'wall' | 'tuck';
+  type Fold = 'wrap' | 'wall' | 'over';
   const foldOf = (r: Role): Fold =>
-    r === 'capa' || r === 'contracapa' || r === 'aba' ? 'wrap' : r === 'orelhaOculta' ? 'tuck' : 'wall';
+    r === 'parede' ? 'wall' : r === 'orelhaParede' ? 'over' : 'wrap';
   const order = (r: Role): Hinge['kind'] =>
     r === 'capa' || r === 'contracapa' ? 'spine' : r === 'orelhaParede' || r === 'aba' ? 'outer' : 'inner';
   /** ponto (u,z) do canto externo inicial da placa filha quando fechada, relativo à ponta da mãe */
   const closedCorner: Record<Fold, [number, number]> = {
-    wrap: [BOARD, 0], wall: [BOARD, -2 * BOARD], tuck: [0, -BOARD],
+    wrap: [BOARD, 0], wall: [BOARD, -2 * BOARD], over: [2 * BOARD, 0],
   };
 
   /** fita do vinco: p0 (ponta da mãe) -> m (dobra, fixa na mãe) -> início da filha */

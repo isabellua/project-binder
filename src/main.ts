@@ -575,6 +575,13 @@ renderer.setAnimationLoop(() => {
     const b = new THREE.Box3().setFromObject(binder.root);
     return [b.min.toArray(), b.max.toArray()];
   },
+  /** caixas (mundo) de cada placa, para testes de encaixe */
+  parts() {
+    if (!binder) return null;
+    const out: Record<string, number[][]> = {};
+    binder.root.traverse(o => { if (o.name) { const b = new THREE.Box3().setFromObject(o); out[o.name] = [b.min.toArray(), b.max.toArray()]; } });
+    return out;
+  },
   luvaBox() {
     if (!luva) return null;
     const b = new THREE.Box3().setFromObject(luva.root);
