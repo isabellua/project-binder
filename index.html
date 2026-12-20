@@ -7,8 +7,17 @@
   <meta name="description" content="Envie a arte do seu binder (PSD, PDF, PNG ou JPG) e veja em 3D como fica a capa, a impressão interna e a luva. O arquivo não sai do seu computador." />
   <meta property="og:title" content="Binder 3D · visualizador de capas" />
   <meta property="og:description" content="Veja em 3D como sua arte fica no binder físico." />
-  <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#141518" media="(prefers-color-scheme: dark)" />
+  <meta id="themeColor" name="theme-color" content="#eef0f2" />
+  <script>
+    // aplica o tema antes da primeira pintura: escolha salva ou preferência do sistema
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('binder-theme'); } catch (e) {}
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+      document.getElementById('themeColor').content = t === 'dark' ? '#141518' : '#eef0f2';
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 </head>
 <body>
@@ -29,6 +38,7 @@
     </div>
     <p id="modelName" class="model-name" aria-live="polite"></p>
     <div class="actions">
+      <button id="btnTheme" class="btn ghost icon-only" type="button" aria-label="Mudar para tema escuro" title="Mudar para tema escuro"><span class="icon" data-icon="moon"></span></button>
       <button id="btnFit" class="btn ghost" type="button"><span class="icon" data-icon="frame-corners"></span><span>Centralizar</span></button>
       <button id="btnShot" class="btn" type="button"><span class="icon" data-icon="camera"></span><span>Salvar imagem</span></button>
     </div>
@@ -36,8 +46,13 @@
 
   <aside id="controls" class="panel" aria-label="Controles">
     <section class="group">
-      <label class="label" for="model">Modelo</label>
-      <div class="select"><select id="model"></select></div>
+      <h2 class="label">Modelo</h2>
+      <div class="fields">
+        <div class="field"><label class="sublabel" for="size">Tamanho</label><div class="select"><select id="size"></select></div></div>
+        <div class="field"><label class="sublabel" for="garra">Garra</label><div class="select"><select id="garra"></select></div></div>
+        <div class="field"><label class="sublabel" for="closure">Fechamento</label><div class="select"><select id="closure"></select></div></div>
+        <div class="field" id="variantField"><label class="sublabel" for="variant">Tipo</label><div class="select"><select id="variant"></select></div></div>
+      </div>
     </section>
 
     <section class="group">
@@ -72,7 +87,6 @@
     <section class="group">
       <h2 class="label">Exibição</h2>
       <label class="switch"><input id="showRings" type="checkbox" checked /><span class="track"></span>Argolas</label>
-      <div class="select small"><select id="rings" aria-label="Quantidade de argolas"></select></div>
       <label class="switch"><input id="showLuva" type="checkbox" /><span class="track"></span>Mostrar luva</label>
       <label class="switch"><input id="inLuva" type="checkbox" /><span class="track"></span>Binder dentro da luva</label>
       <p id="luvaInfo" class="hint"></p>

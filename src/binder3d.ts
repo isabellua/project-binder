@@ -340,6 +340,7 @@ export function buildLuva(canvas: HTMLCanvasElement, l: LuvaLayout, aniso = 8): 
   const tex = makeTexture(canvas, aniso);
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
   const paper = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.85 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.9, side: THREE.DoubleSide });
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const uvOf = (x: number, y: number) => [Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, 1 - y / H))];
@@ -365,6 +366,20 @@ export function buildLuva(canvas: HTMLCanvasElement, l: LuvaLayout, aniso = 8): 
     geoIn.computeVertexNormals();
     root.add(outer, new THREE.Mesh(geoIn, paper));
     geos.push(geo, geoIn);
+    // bordas da placa: fecham os 2mm entre a face externa e a interna
+    const off = n.clone().multiplyScalar(-BOARD);
+    const rim: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const p0 = vec[i], p1 = vec[(i + 1) % 4], q1 = p1.clone().add(off), q0 = p0.clone().add(off);
+      rim.push(...[p0, p1, q1, p0, q1, q0].flatMap(v => [v.x, v.y, v.z]));
+    }
+    const geoRim = new THREE.BufferGeometry();
+    geoRim.setAttribute('position', new THREE.Float32BufferAttribute(rim, 3));
+    geoRim.computeVertexNormals();
+    const rimMesh = new THREE.Mesh(geoRim, rimMat);
+    rimMesh.castShadow = true;
+    root.add(rimMesh);
+    geos.push(geoRim);
   }
   const x = D / 2, y = fh / 2, z = fw / 2;
   const [a1, b1] = l.face1, [af, bf] = l.fundo, [a2, b2] = l.face2;
@@ -376,6 +391,6 @@ export function buildLuva(canvas: HTMLCanvasElement, l: LuvaLayout, aniso = 8): 
   quad([[x, -y, z], [x, -y, -z], [-x, -y, -z], [-x, -y, z]], [[a1, B], [b1, B], [b1, B + D], [a1, B + D]], [0, -1, 0]);
   return {
     root, size: { w: fw, h: fh, d: D },
-    dispose() { tex.dispose(); mat.dispose(); paper.dispose(); geos.forEach(g => g.dispose()); },
+    dispose() { tex.dispose(); mat.dispose(); paper.dispose(); rimMat.dispose(); geos.forEach(g => g.dispose()); },
   };
 }

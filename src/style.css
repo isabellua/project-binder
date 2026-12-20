@@ -36,28 +36,26 @@
   -webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141518;
-    --bg-glow: #1d1f23;
-    --surface: rgb(28 30 34 / 0.86);
-    --surface-solid: #1c1e22;
-    --surface-2: #25282d;
-    --line: #2e3137;
-    --line-strong: #3c4048;
-    --ink: #eceef1;
-    --ink-2: #b9bec6;
-    --ink-3: #8d939c;
-    --accent: #e0668d;
-    --accent-ink: #1a0a10;
-    --accent-soft: #3a1f29;
-    --warn: #e7b85a;
-    --warn-soft: #33290f;
-    --error: #f08aa3;
-    --error-soft: #3b1a23;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.6);
-    color-scheme: dark;
-  }
+:root[data-theme='dark'] {
+  --bg: #141518;
+  --bg-glow: #1d1f23;
+  --surface: rgb(28 30 34 / 0.86);
+  --surface-solid: #1c1e22;
+  --surface-2: #25282d;
+  --line: #2e3137;
+  --line-strong: #3c4048;
+  --ink: #eceef1;
+  --ink-2: #b9bec6;
+  --ink-3: #8d939c;
+  --accent: #e0668d;
+  --accent-ink: #1a0a10;
+  --accent-soft: #3a1f29;
+  --warn: #e7b85a;
+  --warn-soft: #33290f;
+  --error: #f08aa3;
+  --error-soft: #3b1a23;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -148,6 +146,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .btn.ghost:hover { border-color: var(--line-strong); background: var(--surface-solid); }
 .btn .icon { width: 16px; height: 16px; }
+.btn.icon-only { width: 36px; padding: 0; justify-content: center; }
 
 /* ---------- painel ---------- */
 .panel {
@@ -171,6 +170,10 @@ button, input, select { font: inherit; color: inherit; }
 .hint { margin: 2px 0 0; font-size: 12px; color: var(--ink-3); text-wrap: pretty; }
 .hint:empty { display: none; }
 
+.fields { display: flex; flex-direction: column; gap: 8px; }
+.field { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; min-width: 0; }
+.field[hidden] { display: none; }
+.sublabel { font-size: 12px; color: var(--ink-2); }
 .select { position: relative; }
 .select::after {
   content: ''; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; margin-top: -5px;

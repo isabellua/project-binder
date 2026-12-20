@@ -135,7 +135,10 @@ export function ringSpec(size: string, garra: number | null): RingSpec {
   const d = garra ?? 30;
   if (size === 'A8') return { type: 'O', diameter: 20, counts: [3] };
   if (size === 'A5') return { type: 'O', diameter: d, counts: [6] };
-  if (size === 'A5 WIDE') return { type: 'D', diameter: d, counts: d === 30 ? [6] : d === 65 ? [2] : [3] };
+  if (size === 'A5 WIDE') {
+    if (d === 30) return { type: 'O', diameter: d, counts: [6] };
+    return { type: 'D', diameter: d, counts: d === 65 ? [2] : [3] };
+  }
   if (size === 'A5 EXTRA WIDE') return { type: 'D', diameter: d, counts: d === 65 ? [2] : [3] };
   return { type: 'D', diameter: d, counts: [4, 3] }; // A4 e A4 WIDE
 }
