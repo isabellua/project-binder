@@ -8,7 +8,7 @@ const PX_PER_MM = 4;
 
 export interface Art { canvas: HTMLCanvasElement; layout: CoverLayout }
 
-interface Hinge { group: THREE.Group; sign: number; kind: 'spine' | 'flap'; }
+interface Hinge { group: THREE.Group; sign: number; kind: 'spine' | 'outer' | 'inner'; }
 interface Offset { mesh: THREE.Object3D; dz: number }
 
 export interface BinderModel {
@@ -98,18 +98,20 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
   const extMat = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.6, metalness: 0 });
   const disposables: { dispose(): void }[] = [extTex, extMat];
 
-  const hinge = (i: number) => (P[i].x1 + P[i + 1].x0) / 2; // entre placa i e i+1
   const Li = P.findIndex(p => p.role === 'lombada');
 
   const root = new THREE.Group();
   const hinges: Hinge[] = [];
   const offsets: Offset[] = [];
   const groupsByRole = new Map<Role, { group: THREE.Group; pivot: number }>();
+  const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.85 });
+  disposables.push(paperMat);
 
-  function panelMesh(p: Panel, a: number, b: number, pivot: number): THREE.Mesh {
+  /** Placa (ou tira de tecido do vinco) de a até b em x do arquivo, girando em torno de `pivot`. */
+  function panelMesh(p: Panel | null, a: number, b: number, pivot: number, thick = BOARD): THREE.Mesh {
     const w = b - a;
-    const geo = new THREE.BoxGeometry(w, Hb, BOARD);
-    geo.translate((a + b) / 2 - pivot, 0, -BOARD / 2);
+    const geo = new THREE.BoxGeometry(w, Hb, thick);
+    geo.translate((a + b) / 2 - pivot, 0, -thick / 2);
     const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
       const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i);
@@ -126,10 +128,13 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       else if (nx < -0.5) xi = xf + lz;
       uv.setXY(i, xi / W, 1 - yi / H);
     }
-    const inside = insideCanvas(p, a, b);
-    const inTex = makeTexture(inside, aniso);
-    const inMat = new THREE.MeshStandardMaterial({ map: inTex, roughness: 0.8 });
-    disposables.push(geo, inTex, inMat);
+    let inMat: THREE.Material = paperMat;
+    if (p) {
+      const inTex = makeTexture(insideCanvas(p, a, b), aniso);
+      inMat = new THREE.MeshStandardMaterial({ map: inTex, roughness: 0.8 });
+      disposables.push(inTex, inMat);
+    }
+    disposables.push(geo);
     // ordem dos grupos do BoxGeometry: +x, -x, +y, -y, +z, -z
     const mesh = new THREE.Mesh(geo, [extMat, extMat, extMat, extMat, extMat, inMat]);
     mesh.castShadow = true;
@@ -161,8 +166,8 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
     drawFlipped(a, L.top - BOARD - turnT, w, turnT, 0, 0, w, turnT, false, true);
     drawFlipped(a, L.bottom + BOARD, w, turnB, 0, Hb - turnB, w, turnB, false, true);
     // pontas livres (sem dobradiça)
-    if (Math.abs(a - p.x0) < 0.01) { const t = Math.max(0, p.x0 - BOARD); drawFlipped(p.x0 - BOARD - t, L.top, t, Hb, 0, 0, t, Hb, true, false); }
-    if (Math.abs(b - p.x1) < 0.01) { const t = Math.max(0, W - p.x1 - BOARD); drawFlipped(p.x1 + BOARD, L.top, t, Hb, w - t, 0, t, Hb, true, false); }
+    if (p === P[0]) { const t = Math.max(0, p.x0 - BOARD); drawFlipped(p.x0 - BOARD - t, L.top, t, Hb, 0, 0, t, Hb, true, false); }
+    if (p === P[P.length - 1]) { const t = Math.max(0, W - p.x1 - BOARD); drawFlipped(p.x1 + BOARD, L.top, t, Hb, w - t, 0, t, Hb, true, false); }
 
     if (int) {
       const ip = int.layout.panels.find(q => q.role === p.role);
@@ -191,59 +196,74 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
     return c;
   }
 
-  // lombada (fixa)
-  const spinePivot = hinge(Li - 1);
+  /*
+   * Dois tipos de dobra:
+   * - "por fora" (capa, contracapa, aba): a placa filha passa por fora da ponta da mãe,
+   *   como a capa em volta da lombada. Eixo no início da placa filha.
+   * - "por dentro" (orelhas, parede): a placa filha fica entre as capas, como a lombada.
+   *   Eixo no fim da placa mãe.
+   * A tira do vinco (3 mm) fica presa na placa que não gira em relação a ela.
+   */
+  const wraps = (r: Role) => r === 'capa' || r === 'contracapa' || r === 'aba';
+  const order = (r: Role): Hinge['kind'] =>
+    r === 'capa' || r === 'contracapa' ? 'spine' : r === 'orelhaParede' || r === 'aba' ? 'outer' : 'inner';
+
   const spine = new THREE.Group();
-  spine.add(panelMesh(P[Li], hinge(Li - 1), hinge(Li), spinePivot));
+  const spinePivot = P[Li].x0;
+  spine.add(panelMesh(P[Li], P[Li].x0, P[Li].x1, spinePivot));
   root.add(spine);
   groupsByRole.set('lombada', { group: spine, pivot: spinePivot });
 
-  // lado direito (capa e o que vier depois)
-  let parent = spine, parentPivot = spinePivot;
-  for (let k = Li + 1; k < P.length; k++) {
-    const pivot = hinge(k - 1);
-    const g = new THREE.Group();
-    g.position.x = pivot - parentPivot;
-    parent.add(g);
-    const m = panelMesh(P[k], pivot, k < P.length - 1 ? hinge(k) : P[k].x1, pivot);
-    g.add(m);
-    hinges.push({ group: g, sign: 1, kind: k === Li + 1 ? 'spine' : 'flap' });
-    groupsByRole.set(P[k].role, { group: g, pivot });
-    if (P[k].role === 'aba') offsets.push({ mesh: m, dz: BOARD + 0.3 });
-    parent = g; parentPivot = pivot;
-  }
-  // lado esquerdo (contracapa e o que vier antes)
-  parent = spine; parentPivot = spinePivot;
-  for (let k = Li - 1; k >= 0; k--) {
-    const pivot = hinge(k);
-    const g = new THREE.Group();
-    g.position.x = pivot - parentPivot;
-    parent.add(g);
-    const m = panelMesh(P[k], k > 0 ? hinge(k - 1) : P[k].x0, pivot, pivot);
-    g.add(m);
-    hinges.push({ group: g, sign: -1, kind: k === Li - 1 ? 'spine' : 'flap' });
-    groupsByRole.set(P[k].role, { group: g, pivot });
-    if (P[k].role === 'orelhaOculta') offsets.push({ mesh: m, dz: -(BOARD + 0.3) });
-    if (P[k].role === 'aba') offsets.push({ mesh: m, dz: BOARD + 0.3 });
-    parent = g; parentPivot = pivot;
+  for (const dir of [1, -1] as const) {
+    let parent = spine, parentPivot = spinePivot;
+    for (let k = Li + dir; k >= 0 && k < P.length; k += dir) {
+      const par = P[k - dir], ch = P[k];
+      const parEnd = dir > 0 ? par.x1 : par.x0;
+      const chStart = dir > 0 ? ch.x0 : ch.x1;
+      const wrap = wraps(ch.role);
+      const pivot = wrap ? chStart : parEnd;
+      const g = new THREE.Group();
+      g.position.x = pivot - parentPivot;
+      parent.add(g);
+      const m = panelMesh(ch, ch.x0, ch.x1, pivot);
+      g.add(m);
+      // tira de tecido no vinco
+      const [ga, gb] = dir > 0 ? [par.x1, ch.x0] : [ch.x1, par.x0];
+      if (gb - ga > 0.1) {
+        const strip = panelMesh(null, ga, gb, wrap ? parentPivot : pivot, 0.4);
+        (wrap ? parent : g).add(strip);
+      }
+      hinges.push({ group: g, sign: dir, kind: order(ch.role) });
+      groupsByRole.set(ch.role, { group: g, pivot });
+      if (ch.role === 'orelhaOculta') offsets.push({ mesh: m, dz: -(BOARD + 0.3) });
+      if (ch.role === 'aba') offsets.push({ mesh: m, dz: BOARD + 0.3 });
+      parent = g; parentPivot = pivot;
+    }
   }
 
-  if (rings) disposables.push(...addRings(rings.spec, rings.count, Hb, groupsByRole, hinge(Li) - hinge(Li - 1)));
+  const capa = P[Li + 1], contra = P[Li - 1];
+  if (rings) disposables.push(...addRings(rings.spec, rings.count, Hb, groupsByRole, P[Li].x1 - P[Li].x0));
 
-  const spineW = hinge(Li) - hinge(Li - 1);
-  const capa = P[Li + 1];
-  const length = (P.length > Li + 2 ? hinge(Li + 1) : capa.x1) - hinge(Li);
+  // fechado: lombada de x=lo até x=hi (faces de fora das capas), capa ao longo de -z
+  const lo = contra.x1 - spinePivot, hi = capa.x0 - spinePivot;
+  const spineW = hi - lo;
+  const length = capa.x1 - capa.x0;
 
+  /** t: 0 = fechado, 1 = aberto. Abre de fora para dentro: aba/parede, orelha oculta, capas. */
   function setOpen(t: number) {
-    const flap = 1 - smooth(t / 0.4);
-    const cover = 1 - smooth((t - 0.3) / 0.7);
-    for (const h of hinges) h.group.rotation.y = h.sign * (Math.PI / 2) * (h.kind === 'spine' ? cover : flap);
-    for (const o of offsets) o.mesh.position.z = o.dz * flap;
+    const outer = 1 - smooth(t / 0.18);
+    const inner = 1 - smooth((t - 0.18) / 0.18);
+    const cover = 1 - smooth((t - 0.36) / 0.64);
+    for (const h of hinges) {
+      const k = h.kind === 'spine' ? cover : h.kind === 'outer' ? outer : inner;
+      h.group.rotation.y = h.sign * (Math.PI / 2) * k;
+    }
+    for (const o of offsets) o.mesh.position.z = o.dz * (o.dz > 0 ? outer : inner);
   }
   setOpen(0);
 
   // centraliza o binder fechado na origem
-  root.position.set(-spineW / 2, 0, length / 2);
+  root.position.set(-(lo + hi) / 2, 0, length / 2);
 
   return {
     root, setOpen,
