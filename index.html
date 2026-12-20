@@ -2,58 +2,99 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Visualizador 3D de Binder</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Binder 3D · visualizador de capas</title>
+  <meta name="description" content="Envie a arte do seu binder (PSD, PDF, PNG ou JPG) e veja em 3D como fica a capa, a impressão interna e a luva. O arquivo não sai do seu computador." />
+  <meta property="og:title" content="Binder 3D · visualizador de capas" />
+  <meta property="og:description" content="Veja em 3D como sua arte fica no binder físico." />
+  <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#141518" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 </head>
 <body>
-  <aside id="panel">
-    <h1>Visualizador de Binder</h1>
-    <p class="sub">Envie a arte com as guias e veja como fica no binder físico. O arquivo não sai do seu computador.</p>
+  <a class="skip" href="#controls">Pular para os controles</a>
 
-    <section>
-      <label for="model">Modelo</label>
-      <select id="model"></select>
+  <main id="viewport" aria-label="Visualização 3D do binder">
+    <div id="busy" class="progress" hidden aria-live="polite"><span></span></div>
+    <div id="empty" class="empty">
+      <span class="icon" data-icon="upload-simple"></span>
+      <p><strong>Arraste a arte da capa aqui</strong><br />PSD, PDF, PNG ou JPG com as guias</p>
+    </div>
+  </main>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="icon" data-icon="book-open"></span>
+      <span>Binder 3D</span>
+    </div>
+    <p id="modelName" class="model-name" aria-live="polite"></p>
+    <div class="actions">
+      <button id="btnFit" class="btn ghost" type="button"><span class="icon" data-icon="frame-corners"></span><span>Centralizar</span></button>
+      <button id="btnShot" class="btn" type="button"><span class="icon" data-icon="camera"></span><span>Salvar imagem</span></button>
+    </div>
+  </header>
+
+  <aside id="controls" class="panel" aria-label="Controles">
+    <section class="group">
+      <label class="label" for="model">Modelo</label>
+      <div class="select"><select id="model"></select></div>
     </section>
 
-    <section class="files">
-      <label>Capa (externa) <small>PSD, PSB, PDF, PNG ou JPG</small>
-        <input id="fileCapa" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
-      </label>
-      <label>Impressão interna <small>opcional</small>
-        <input id="fileInterna" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
-      </label>
-      <label>Luva <small>opcional</small>
-        <input id="fileLuva" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
-      </label>
-    </section>
-
-    <section>
-      <label for="open">Abrir / fechar</label>
-      <input id="open" type="range" min="0" max="100" value="0" />
-      <div class="row">
-        <button data-open="0">Fechado</button>
-        <button data-open="0.35">Abas abertas</button>
-        <button data-open="1">Aberto</button>
+    <section class="group">
+      <h2 class="label">Arquivos</h2>
+      <div class="drop-wrap">
+        <label class="drop" data-slot="capa">
+          <input id="fileCapa" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+          <span class="icon" data-icon="cube"></span>
+          <span class="drop-text"><span class="drop-title">Capa externa</span><span class="drop-meta">Escolher arquivo</span></span>
+        </label>
+        <button class="drop-remove" type="button" data-remove="capa" aria-label="Remover arquivo da capa externa" title="Remover arquivo" hidden><span class="icon" data-icon="x"></span></button>
       </div>
+      <div class="drop-wrap">
+        <label class="drop" data-slot="interna">
+          <input id="fileInterna" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+          <span class="icon" data-icon="book-open"></span>
+          <span class="drop-text"><span class="drop-title">Impressão interna</span><span class="drop-meta">Opcional</span></span>
+        </label>
+        <button class="drop-remove" type="button" data-remove="interna" aria-label="Remover arquivo da impressão interna" title="Remover arquivo" hidden><span class="icon" data-icon="x"></span></button>
+      </div>
+      <div class="drop-wrap">
+        <label class="drop" data-slot="luva">
+          <input id="fileLuva" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+          <span class="icon" data-icon="stack"></span>
+          <span class="drop-text"><span class="drop-title">Luva</span><span class="drop-meta">Opcional</span></span>
+        </label>
+        <button class="drop-remove" type="button" data-remove="luva" aria-label="Remover arquivo da luva" title="Remover arquivo" hidden><span class="icon" data-icon="x"></span></button>
+      </div>
+      <p class="hint">O arquivo é lido no seu navegador e não é enviado para nenhum servidor.</p>
     </section>
 
-    <section>
-      <label class="check"><input id="showRings" type="checkbox" checked /> Argolas</label>
-      <select id="rings"></select>
-      <label class="check"><input id="showLuva" type="checkbox" /> Mostrar luva</label>
-      <label class="check"><input id="inLuva" type="checkbox" /> Binder dentro da luva</label>
-      <small id="luvaInfo"></small>
+    <section class="group">
+      <h2 class="label">Exibição</h2>
+      <label class="switch"><input id="showRings" type="checkbox" checked /><span class="track"></span>Argolas</label>
+      <div class="select small"><select id="rings" aria-label="Quantidade de argolas"></select></div>
+      <label class="switch"><input id="showLuva" type="checkbox" /><span class="track"></span>Mostrar luva</label>
+      <label class="switch"><input id="inLuva" type="checkbox" /><span class="track"></span>Binder dentro da luva</label>
+      <p id="luvaInfo" class="hint"></p>
     </section>
 
-    <section class="row">
-      <button id="btnFit">Centralizar</button>
-      <button id="btnShot">Salvar imagem</button>
+    <section class="group grow">
+      <h2 class="label">Leitura dos arquivos</h2>
+      <ul id="messages" class="log"><li class="log-empty">Nenhum arquivo enviado ainda.</li></ul>
     </section>
 
-    <ul id="messages"></ul>
     <p class="foot">Posição e espaçamento das argolas são aproximados.</p>
   </aside>
-  <main id="viewport"><div id="busy" hidden>Lendo arquivo…</div></main>
+
+  <div class="dock" role="group" aria-label="Abrir e fechar o binder">
+    <div class="segmented">
+      <button type="button" data-open="0" aria-pressed="true">Fechado</button>
+      <button type="button" data-open="0.36" aria-pressed="false">Abas abertas</button>
+      <button type="button" data-open="1" aria-pressed="false">Aberto</button>
+    </div>
+    <input id="open" type="range" min="0" max="100" value="0" aria-label="Abertura" />
+  </div>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
