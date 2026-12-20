@@ -42,21 +42,30 @@
 
     <section class="group">
       <h2 class="label">Arquivos</h2>
-      <label class="drop" data-slot="capa">
-        <input id="fileCapa" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
-        <span class="icon" data-icon="cube"></span>
-        <span class="drop-text"><span class="drop-title">Capa externa</span><span class="drop-meta">Escolher arquivo</span></span>
-      </label>
-      <label class="drop" data-slot="interna">
-        <input id="fileInterna" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
-        <span class="icon" data-icon="book-open"></span>
-        <span class="drop-text"><span class="drop-title">Impressão interna</span><span class="drop-meta">Opcional</span></span>
-      </label>
-      <label class="drop" data-slot="luva">
-        <input id="fileLuva" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
-        <span class="icon" data-icon="stack"></span>
-        <span class="drop-text"><span class="drop-title">Luva</span><span class="drop-meta">Opcional</span></span>
-      </label>
+      <div class="drop-wrap">
+        <label class="drop" data-slot="capa">
+          <input id="fileCapa" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+          <span class="icon" data-icon="cube"></span>
+          <span class="drop-text"><span class="drop-title">Capa externa</span><span class="drop-meta">Escolher arquivo</span></span>
+        </label>
+        <button class="drop-remove" type="button" data-remove="capa" aria-label="Remover arquivo da capa externa" title="Remover arquivo" hidden><span class="icon" data-icon="x"></span></button>
+      </div>
+      <div class="drop-wrap">
+        <label class="drop" data-slot="interna">
+          <input id="fileInterna" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+          <span class="icon" data-icon="book-open"></span>
+          <span class="drop-text"><span class="drop-title">Impressão interna</span><span class="drop-meta">Opcional</span></span>
+        </label>
+        <button class="drop-remove" type="button" data-remove="interna" aria-label="Remover arquivo da impressão interna" title="Remover arquivo" hidden><span class="icon" data-icon="x"></span></button>
+      </div>
+      <div class="drop-wrap">
+        <label class="drop" data-slot="luva">
+          <input id="fileLuva" type="file" accept=".psd,.psb,.pdf,.ai,.png,.jpg,.jpeg,.webp" />
+          <span class="icon" data-icon="stack"></span>
+          <span class="drop-text"><span class="drop-title">Luva</span><span class="drop-meta">Opcional</span></span>
+        </label>
+        <button class="drop-remove" type="button" data-remove="luva" aria-label="Remover arquivo da luva" title="Remover arquivo" hidden><span class="icon" data-icon="x"></span></button>
+      </div>
       <p class="hint">O arquivo é lido no seu navegador e não é enviado para nenhum servidor.</p>
     </section>
 

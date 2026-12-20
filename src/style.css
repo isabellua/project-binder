@@ -20,6 +20,8 @@
   --warn-soft: #fbf1dc;
   --error: #a3213f;
   --error-soft: #fbe5ea;
+  --remove: #d4203f;
+  --remove-hover: #b3172f;
   --shadow: 0 1px 2px rgb(30 36 46 / 0.06), 0 12px 32px -12px rgb(30 36 46 / 0.18);
   --r-sm: 8px;
   --r-md: 12px;
@@ -162,7 +164,9 @@ button, input, select { font: inherit; color: inherit; }
   content: 'Binder 3D'; font-weight: 650; font-size: 17px; letter-spacing: -0.02em; margin-bottom: -6px;
 }
 .group { display: flex; flex-direction: column; gap: 8px; }
-.group.grow { flex: 1; min-height: 80px; }
+.panel > * { flex-shrink: 0; }
+.group.grow { flex: 1 1 0; flex-shrink: 1; min-height: 140px; }
+.group.grow .log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .label { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .hint { margin: 2px 0 0; font-size: 12px; color: var(--ink-3); text-wrap: pretty; }
 .hint:empty { display: none; }
@@ -207,6 +211,21 @@ button, input, select { font: inherit; color: inherit; }
 .drop[data-state='error'] { border-style: solid; border-color: var(--error); background: var(--error-soft); }
 .drop[data-state='error'] > .icon { background: var(--error); color: var(--surface-solid); }
 .drop[data-state='error'] .drop-meta { color: var(--error); white-space: normal; }
+/* remover arquivo */
+.drop-wrap { position: relative; }
+.drop-wrap .drop { padding-right: 44px; }
+.drop-remove {
+  position: absolute; z-index: 1; right: 10px; top: 50%; transform: translateY(-50%);
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
+  display: grid; place-items: center;
+  background: var(--remove); color: #fff; box-shadow: 0 1px 3px rgb(120 20 40 / .35);
+  transition: transform 0.2s var(--ease), background 0.2s var(--ease);
+}
+.drop-remove[hidden] { display: none; }
+.drop-remove .icon { width: 12px; height: 12px; }
+.drop-remove:hover { background: var(--remove-hover); transform: translateY(-50%) scale(1.08); }
+.drop-remove:active { transform: translateY(-50%) scale(0.94); }
+.drop-remove:focus-visible { outline: 2px solid var(--remove); outline-offset: 2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* interruptores */

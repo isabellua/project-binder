@@ -14,10 +14,11 @@ import icoFrame from '@phosphor-icons/core/assets/regular/frame-corners.svg?raw'
 import icoCamera from '@phosphor-icons/core/assets/regular/camera.svg?raw';
 import icoCube from '@phosphor-icons/core/assets/regular/cube.svg?raw';
 import icoStack from '@phosphor-icons/core/assets/regular/stack.svg?raw';
+import icoX from '@phosphor-icons/core/assets/bold/x-bold.svg?raw';
 
 const icons: Record<string, string> = {
   'upload-simple': icoUpload, 'book-open': icoBook, 'frame-corners': icoFrame,
-  camera: icoCamera, cube: icoCube, stack: icoStack,
+  camera: icoCamera, cube: icoCube, stack: icoStack, x: icoX,
 };
 for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
   el.innerHTML = icons[el.dataset.icon!] ?? '';
@@ -134,6 +135,8 @@ function setSlot(part: Part, st: SlotState, meta?: string) {
   if (!el) return;
   if (st === 'idle') delete el.dataset.state; else el.dataset.state = st;
   el.querySelector('.drop-meta')!.textContent = meta ?? slotDefault[part];
+  const rm = document.querySelector<HTMLButtonElement>(`[data-remove="${part}"]`);
+  if (rm) rm.hidden = !(st === 'ok' || st === 'error');
   if (part === 'capa') $('empty').hidden = st === 'ok';
 }
 
@@ -172,11 +175,26 @@ function setModel(e: CatalogEntry, keepArt = false) {
     for (const p of ['capa', 'interna', 'luva'] as const) setSlot(p, 'idle');
   }
   $('modelName').textContent = modelLabel(e);
-  const hasLuva = !!relatedEntry('luva', e);
+  syncLuvaAvailability();
+  rebuild(true);
+}
+
+function syncLuvaAvailability() {
+  const hasLuva = !!relatedEntry('luva', state.model);
   chkLuva.disabled = !hasLuva && !state.luva.art;
   if (chkLuva.disabled) chkLuva.checked = false;
-  $('luvaInfo').textContent = hasLuva ? '' : 'Este tamanho não tem luva.';
-  rebuild(true);
+  $('luvaInfo').textContent = hasLuva || state.luva.art ? '' : 'Este tamanho não tem luva.';
+}
+
+const fileInputs: Record<Part, string> = { capa: 'fileCapa', interna: 'fileInterna', luva: 'fileLuva' };
+function removeFile(part: Part) {
+  const name = state[part].art?.name;
+  state[part] = { art: null, layout: null };
+  $<HTMLInputElement>(fileInputs[part]).value = '';
+  setSlot(part, 'idle');
+  if (part === 'luva') syncLuvaAvailability();
+  rebuild(part === 'capa');
+  if (name) note(`${name} removido.`);
 }
 
 function rebuild(refit = false) {
@@ -349,6 +367,14 @@ viewport.addEventListener('drop', e => {
   const f = e.dataTransfer?.files?.[0];
   if (f) onFile(/interna/i.test(f.name) ? 'interna' : /luva/i.test(f.name) ? 'luva' : 'capa', f);
 });
+
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-remove]')) {
+  b.addEventListener('click', () => {
+    const part = b.dataset.remove as Part;
+    removeFile(part);
+    $<HTMLInputElement>(fileInputs[part]).focus();
+  });
+}
 
 for (const d of document.querySelectorAll<HTMLElement>('.drop')) {
   d.addEventListener('dragenter', () => d.classList.add('over'));
