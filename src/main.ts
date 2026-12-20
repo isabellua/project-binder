@@ -15,15 +15,44 @@ import icoCamera from '@phosphor-icons/core/assets/regular/camera.svg?raw';
 import icoCube from '@phosphor-icons/core/assets/regular/cube.svg?raw';
 import icoStack from '@phosphor-icons/core/assets/regular/stack.svg?raw';
 import icoX from '@phosphor-icons/core/assets/bold/x-bold.svg?raw';
+import icoSun from '@phosphor-icons/core/assets/regular/sun.svg?raw';
+import icoMoon from '@phosphor-icons/core/assets/regular/moon.svg?raw';
 
 const icons: Record<string, string> = {
   'upload-simple': icoUpload, 'book-open': icoBook, 'frame-corners': icoFrame,
-  camera: icoCamera, cube: icoCube, stack: icoStack, x: icoX,
+  camera: icoCamera, cube: icoCube, stack: icoStack, x: icoX, sun: icoSun, moon: icoMoon,
 };
 for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
   el.innerHTML = icons[el.dataset.icon!] ?? '';
   el.setAttribute('aria-hidden', 'true');
 }
+
+// ---------- tema claro/escuro ----------
+type Theme = 'light' | 'dark';
+const THEME_KEY = 'binder-theme';
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(t: Theme) {
+  document.documentElement.dataset.theme = t;
+  (document.getElementById('themeColor') as HTMLMetaElement | null)?.setAttribute('content', t === 'dark' ? '#141518' : '#eef0f2');
+  const btn = document.getElementById('btnTheme')!;
+  const next = t === 'dark' ? 'claro' : 'escuro';
+  btn.setAttribute('aria-label', `Mudar para tema ${next}`);
+  btn.title = `Mudar para tema ${next}`;
+  btn.querySelector('.icon')!.innerHTML = t === 'dark' ? icoSun : icoMoon;
+}
+const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
+applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : systemDark.matches ? 'dark' : 'light');
+document.getElementById('btnTheme')!.addEventListener('click', () => {
+  const t: Theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem(THEME_KEY, t); } catch { /* modo privado */ }
+  applyTheme(t);
+});
+// sem escolha salva, acompanha a mudança do sistema
+systemDark.addEventListener('change', e => {
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignora */ }
+  if (!saved) applyTheme(e.matches ? 'dark' : 'light');
+});
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -492,6 +521,17 @@ renderer.setAnimationLoop(() => {
     const a = az * Math.PI / 180, e = el * Math.PI / 180;
     camera.position.set(t.x + r * Math.cos(e) * Math.sin(a), t.y + r * Math.sin(e), t.z + r * Math.cos(e) * Math.cos(a));
     camera.lookAt(t);
+  },
+  /** posiciona a câmera olhando para um ponto do mundo (para testes de detalhe) */
+  aim(target: [number, number, number], offset: [number, number, number]) {
+    controls.target.set(...target);
+    camera.position.set(target[0] + offset[0], target[1] + offset[1], target[2] + offset[2]);
+    camera.lookAt(controls.target);
+  },
+  luvaBox() {
+    if (!luva) return null;
+    const b = new THREE.Box3().setFromObject(luva.root);
+    return [b.min.toArray(), b.max.toArray()];
   },
 };
 
