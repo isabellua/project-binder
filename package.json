@@ -1,0 +1,22 @@
+{
+  "name": "project-binder",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "catalog": "node scripts/build-catalog.mjs"
+  },
+  "dependencies": {
+    "ag-psd": "^34.2.8",
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

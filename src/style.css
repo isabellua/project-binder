@@ -1,0 +1,56 @@
+:root {
+  --ink: #3a2a2f;
+  --muted: #8a7178;
+  --accent: #c2304a;
+  --line: #ead9df;
+  --bg: #fffafc;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: grid; grid-template-columns: 320px 1fr; }
+#panel {
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  padding: 20px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+h1 { font-size: 18px; margin: 0; color: var(--accent); letter-spacing: .02em; }
+.sub { margin: -8px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+section { display: flex; flex-direction: column; gap: 8px; }
+label { font-size: 13px; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
+label small, #luvaInfo { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.files label { border: 1px dashed var(--line); border-radius: 10px; padding: 10px; background: #fff; }
+input[type=file] { font-size: 12px; }
+select, button {
+  font: inherit; font-size: 13px;
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: #fff; color: var(--ink);
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); color: var(--accent); }
+.row { display: flex; gap: 6px; flex-direction: row; flex-wrap: wrap; }
+.row button { flex: 1; }
+.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+#messages { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+#messages li { padding: 7px 9px; border-radius: 8px; background: #f3eef0; line-height: 1.4; }
+#messages li.warn { background: #fff4d6; }
+#messages li.error { background: #ffe0e4; color: #8a1328; }
+.foot { margin-top: auto; font-size: 11px; color: var(--muted); }
+#viewport { position: relative; min-height: 0; }
+#viewport canvas { display: block; width: 100%; height: 100%; }
+#viewport.drop { outline: 3px dashed var(--accent); outline-offset: -10px; }
+#busy {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(255, 250, 252, .7); font-weight: 600;
+}
+#busy[hidden] { display: none; }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; }
+  #viewport { order: -1; }
+  #panel { border-right: 0; border-top: 1px solid var(--line); }
+}
