@@ -429,49 +429,52 @@ export function buildLuva(canvas: HTMLCanvasElement, l: LuvaLayout, aniso = 8): 
   const uvOf = (x: number, y: number) => [Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, 1 - y / H))];
 
   type V = [number, number, number];
-  function quad(pts: V[], img: [number, number][], normal: V) {
-    const vec = pts.map(p => new THREE.Vector3(...p));
-    const n = new THREE.Vector3(...normal);
-    const cross = new THREE.Vector3().subVectors(vec[1], vec[0]).cross(new THREE.Vector3().subVectors(vec[2], vec[0]));
-    let idx = [0, 1, 2, 0, 2, 3];
-    if (cross.dot(n) < 0) idx = [0, 2, 1, 0, 3, 2];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(vec.flatMap(v => [v.x, v.y, v.z]), 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(img.flatMap(([x, y]) => uvOf(x, y)), 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const outer = new THREE.Mesh(geo, mat);
-    outer.castShadow = true;
-    // lado de dentro, deslocado pela espessura
-    const geoIn = geo.clone();
-    geoIn.translate(-n.x * BOARD, -n.y * BOARD, -n.z * BOARD);
-    geoIn.setIndex([idx[0], idx[2], idx[1], idx[3], idx[5], idx[4]]);
-    geoIn.computeVertexNormals();
-    root.add(outer, new THREE.Mesh(geoIn, paper));
-    geos.push(geo, geoIn);
-    // bordas da placa: fecham os 2mm entre a face externa e a interna
-    const off = n.clone().multiplyScalar(-BOARD);
-    const rim: number[] = [];
-    for (let i = 0; i < 4; i++) {
-      const p0 = vec[i], p1 = vec[(i + 1) % 4], q1 = p1.clone().add(off), q0 = p0.clone().add(off);
-      rim.push(...[p0, p1, q1, p0, q1, q0].flatMap(v => [v.x, v.y, v.z]));
+  /**
+   * Parede da luva como bloco sólido [min,max], sem sobrepor as vizinhas (evita faces coplanares
+   * piscando nas quinas). A face externa (eixo/sinal) recebe a arte; o mapeamento vem do retângulo
+   * `pts` (cantos na face externa) com as coordenadas da arte `img`.
+   */
+  function slab(min: V, max: V, axis: 0 | 1 | 2, sign: 1 | -1, pts: V[], img: [number, number][]) {
+    const size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+    const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
+    geo.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+    const p0 = new THREE.Vector3(...pts[0]), e1 = new THREE.Vector3(...pts[1]).sub(p0), e3 = new THREE.Vector3(...pts[3]).sub(p0);
+    const l1 = e1.lengthSq(), l3 = e3.lengthSq();
+    const outerGroup = axis * 2 + (sign > 0 ? 0 : 1), innerGroup = axis * 2 + (sign > 0 ? 1 : 0);
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    const v = new THREE.Vector3();
+    for (const g of geo.groups) {
+      if (g.materialIndex !== outerGroup) continue;
+      for (let k = g.start; k < g.start + g.count; k++) {
+        const i = geo.index!.getX(k);
+        v.fromBufferAttribute(pos, i).sub(p0);
+        const a = v.dot(e1) / l1, c = v.dot(e3) / l3;
+        const ix = img[0][0] + a * (img[1][0] - img[0][0]) + c * (img[3][0] - img[0][0]);
+        const iy = img[0][1] + a * (img[1][1] - img[0][1]) + c * (img[3][1] - img[0][1]);
+        const [u, w] = uvOf(ix, iy);
+        uv.setXY(i, u, w);
+      }
     }
-    const geoRim = new THREE.BufferGeometry();
-    geoRim.setAttribute('position', new THREE.Float32BufferAttribute(rim, 3));
-    geoRim.computeVertexNormals();
-    const rimMesh = new THREE.Mesh(geoRim, rimMat);
-    rimMesh.castShadow = true;
-    root.add(rimMesh);
-    geos.push(geoRim);
+    const mats: THREE.Material[] = [rimMat, rimMat, rimMat, rimMat, rimMat, rimMat];
+    mats[outerGroup] = mat;
+    mats[innerGroup] = paper;
+    const mesh = new THREE.Mesh(geo, mats);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    geos.push(geo);
   }
-  const x = D / 2, y = fh / 2, z = fw / 2;
+  const x = D / 2, y = fh / 2, z = fw / 2, t = BOARD;
   const [a1, b1] = l.face1, [af, bf] = l.fundo, [a2, b2] = l.face2;
   const T = l.top, B = l.bottom;
-  quad([[x, y, z], [x, y, -z], [x, -y, -z], [x, -y, z]], [[a1, T], [b1, T], [b1, B], [a1, B]], [1, 0, 0]);
-  quad([[x, y, -z], [-x, y, -z], [-x, -y, -z], [x, -y, -z]], [[af, T], [bf, T], [bf, B], [af, B]], [0, 0, -1]);
-  quad([[-x, y, -z], [-x, y, z], [-x, -y, z], [-x, -y, -z]], [[a2, T], [b2, T], [b2, B], [a2, B]], [-1, 0, 0]);
-  quad([[x, y, z], [x, y, -z], [-x, y, -z], [-x, y, z]], [[a1, T], [b1, T], [b1, T - D], [a1, T - D]], [0, 1, 0]);
-  quad([[x, -y, z], [x, -y, -z], [-x, -y, -z], [-x, -y, z]], [[a1, B], [b1, B], [b1, B + D], [a1, B + D]], [0, -1, 0]);
+  // faces grandes: altura e profundidade inteiras
+  slab([x - t, -y, -z], [x, y, z], 0, 1, [[x, y, z], [x, y, -z], [x, -y, -z], [x, -y, z]], [[a1, T], [b1, T], [b1, B], [a1, B]]);
+  slab([-x, -y, -z], [-x + t, y, z], 0, -1, [[-x, y, -z], [-x, y, z], [-x, -y, z], [-x, -y, -z]], [[a2, T], [b2, T], [b2, B], [a2, B]]);
+  // topo e base: entre as faces grandes, profundidade inteira
+  slab([-x + t, y - t, -z], [x - t, y, z], 1, 1, [[x, y, z], [x, y, -z], [-x, y, -z], [-x, y, z]], [[a1, T], [b1, T], [b1, T - D], [a1, T - D]]);
+  slab([-x + t, -y, -z], [x - t, -y + t, z], 1, -1, [[x, -y, z], [x, -y, -z], [-x, -y, -z], [-x, -y, z]], [[a1, B], [b1, B], [b1, B + D], [a1, B + D]]);
+  // fundo: entre as faces grandes e entre topo e base
+  slab([-x + t, -y + t, -z], [x - t, y - t, -z + t], 2, -1, [[x, y, -z], [-x, y, -z], [-x, -y, -z], [x, -y, -z]], [[af, T], [bf, T], [bf, B], [af, B]]);
   return {
     root, size: { w: fw, h: fh, d: D },
     dispose() { tex.dispose(); mat.dispose(); paper.dispose(); rimMat.dispose(); geos.forEach(g => g.dispose()); },
