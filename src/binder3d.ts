@@ -28,7 +28,27 @@ function makeTexture(c: HTMLCanvasElement, aniso: number): THREE.CanvasTexture {
   return t;
 }
 
-/** Desenha o "gabarito" quando ainda não há arquivo: cada faixa com nome e medida. */
+/** Texto dos gabaritos: mesmo peso e tamanho em todas as faixas; faixas estreitas escrevem na vertical. */
+function drawLabel(g: CanvasRenderingContext2D, text: string, cx: number, cy: number, w: number, h: number, fs: number, vertical: boolean) {
+  g.save();
+  g.translate(cx, cy);
+  if (vertical) g.rotate(-Math.PI / 2);
+  g.fillStyle = '#3a2a2f';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const room = (vertical ? h : w) * 0.88;
+  const set = (size: number) => {
+    g.font = `700 ${size}px system-ui, sans-serif`;
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${size * 0.08}px`;
+  };
+  set(fs);
+  const tw = g.measureText(text).width;
+  if (tw > room) set(fs * room / tw); // não cabe: reduz só esta faixa
+  g.fillText(text, 0, 0);
+  g.restore();
+}
+
+/** Desenha o "gabarito" quando ainda não há arquivo: cada faixa com o nome. */
 export function placeholderCover(l: CoverLayout, interna = false): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = Math.round(l.widthMM * PX_PER_MM);
@@ -42,25 +62,16 @@ export function placeholderCover(l: CoverLayout, interna = false): HTMLCanvasEle
     orelhaParede: '#a8dcc0', parede: '#a8dcc0', aba: '#f5c49a',
   };
   const names: Record<Role, string> = {
-    capa: 'CAPA', contracapa: 'CONTRACAPA', lombada: 'LOMBADA', orelhaOculta: 'ORELHA OCULTA',
-    orelhaParede: 'ORELHA (PAREDE)', parede: 'PAREDE', aba: 'ABA FRONTAL',
+    capa: 'CAPA', contracapa: 'CONTRACAPA', lombada: 'LOMBADA', orelhaOculta: 'ORELHA INTERNA',
+    orelhaParede: 'ORELHA EXTERNA', parede: 'ORELHA LATERAL', aba: 'ORELHA FRONTAL',
   };
+  const fs = Math.max(5, Math.min(10, (l.bottom - l.top) / 24));
   for (const p of l.panels) {
     g.fillStyle = interna ? '#fff7fa' : colors[p.role];
     g.fillRect(p.x0, l.top, p.x1 - p.x0, l.bottom - l.top);
-    g.save();
-    g.translate((p.x0 + p.x1) / 2, (l.top + l.bottom) / 2);
-    const w = p.x1 - p.x0;
-    if (w < 70) g.rotate(-Math.PI / 2);
-    g.fillStyle = '#3a2a2f';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const fs = Math.max(4, Math.min(12, (w < 70 ? (l.bottom - l.top) : w) / 12));
-    g.font = `700 ${fs}px system-ui, sans-serif`;
-    g.fillText((interna ? 'INTERNA · ' : '') + names[p.role], 0, -fs * 0.7);
-    g.font = `400 ${fs * 0.8}px system-ui, sans-serif`;
-    g.fillText(`${Math.round(w)} × ${Math.round(l.bottom - l.top)} mm`, 0, fs * 0.7);
-    g.restore();
+    // capa e contracapa na horizontal; lombada e orelhas escritas na lateral
+    const vertical = (p.role !== 'capa' && p.role !== 'contracapa') || p.x1 - p.x0 < 70;
+    drawLabel(g, (interna ? 'INTERNA · ' : '') + names[p.role], (p.x0 + p.x1) / 2, (l.top + l.bottom) / 2, p.x1 - p.x0, l.bottom - l.top, fs, vertical);
   }
   return c;
 }
@@ -73,14 +84,12 @@ export function placeholderLuva(l: LuvaLayout): HTMLCanvasElement {
   g.scale(PX_PER_MM, PX_PER_MM);
   g.fillStyle = '#e9d6dd';
   g.fillRect(0, 0, l.widthMM, l.heightMM);
-  const parts: [[number, number], string, string][] = [[l.face1, '#c9b3e6', 'FACE 1'], [l.fundo, '#f7e38a', 'FUNDO'], [l.face2, '#b9d3ee', 'FACE 2']];
+  const parts: [[number, number], string, string][] = [[l.face1, '#c9b3e6', 'FACE FRONTAL'], [l.fundo, '#f7e38a', 'FUNDO'], [l.face2, '#b9d3ee', 'FACE TRASEIRA']];
+  const fs = Math.max(5, Math.min(10, (l.bottom - l.top) / 24));
   for (const [[a, b], col, name] of parts) {
     g.fillStyle = col;
     g.fillRect(a, l.top, b - a, l.bottom - l.top);
-    g.fillStyle = '#3a2a2f';
-    g.textAlign = 'center';
-    g.font = '700 10px system-ui, sans-serif';
-    g.fillText(`LUVA · ${name}`, (a + b) / 2, (l.top + l.bottom) / 2);
+    drawLabel(g, `LUVA · ${name}`, (a + b) / 2, (l.top + l.bottom) / 2, b - a, l.bottom - l.top, fs, b - a < l.bottom - l.top && b - a < 70);
   }
   return c;
 }
