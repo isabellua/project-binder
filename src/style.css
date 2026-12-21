@@ -133,6 +133,20 @@ button, input, select { font: inherit; color: inherit; }
 }
 .model-name:empty { display: none; }
 .actions { margin-left: auto; display: flex; gap: 8px; }
+.shot-wrap { position: relative; }
+.shot-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); width: 356px; max-width: calc(100vw - 24px); z-index: var(--z-ui);
+  display: flex; flex-direction: column; gap: 12px; padding: 14px;
+  border-radius: var(--r-lg, 16px); background: var(--surface-solid); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.shot-menu[hidden] { display: none; }
+.shot-row { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; }
+.shot-row .segmented { justify-self: start; }
+.shot-row .segmented button { height: 28px; padding: 0 10px; font-size: 13px; }
+.shot-row .segmented button:disabled { opacity: 0.4; cursor: not-allowed; }
+.shot-label { font-size: 13px; color: var(--ink-2); }
+.shot-hint { margin: 0; font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+.shot-menu .btn { justify-content: center; }
 
 .btn {
   display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
