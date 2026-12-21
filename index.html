@@ -40,7 +40,37 @@
     <div class="actions">
       <button id="btnTheme" class="btn ghost icon-only" type="button" aria-label="Mudar para tema escuro" title="Mudar para tema escuro"><span class="icon" data-icon="moon"></span></button>
       <button id="btnFit" class="btn ghost" type="button"><span class="icon" data-icon="frame-corners"></span><span>Centralizar</span></button>
-      <button id="btnShot" class="btn" type="button"><span class="icon" data-icon="camera"></span><span>Salvar imagem</span></button>
+      <div class="shot-wrap">
+        <button id="btnShot" class="btn" type="button" aria-expanded="false" aria-controls="shotMenu"><span class="icon" data-icon="camera"></span><span>Exportar imagem</span></button>
+        <div id="shotMenu" class="shot-menu" role="dialog" aria-label="Exportar imagem" hidden>
+          <div class="shot-row">
+            <span class="shot-label">Formato</span>
+            <div class="segmented" id="shotFmt">
+              <button type="button" data-v="png" aria-pressed="true">PNG</button>
+              <button type="button" data-v="jpeg" aria-pressed="false">JPEG</button>
+            </div>
+          </div>
+          <div class="shot-row">
+            <span class="shot-label">Fundo</span>
+            <div class="segmented" id="shotBg">
+              <button type="button" data-v="transparent" aria-pressed="true">Transparente</button>
+              <button type="button" data-v="screen" aria-pressed="false">Da tela</button>
+              <button type="button" data-v="white" aria-pressed="false">Branco</button>
+            </div>
+          </div>
+          <div class="shot-row">
+            <label class="shot-label" for="shotSize">Tamanho</label>
+            <div class="select small"><select id="shotSize">
+              <option value="1080">1080 px</option>
+              <option value="2048" selected>2048 px</option>
+              <option value="4096">4096 px</option>
+            </select></div>
+          </div>
+          <label class="switch"><input id="shotShadow" type="checkbox" checked /><span class="track"></span>Sombra no chão</label>
+          <p class="shot-hint" id="shotHint">Recorte justo no binder, lado maior com o tamanho escolhido.</p>
+          <button id="shotGo" class="btn" type="button"><span class="icon" data-icon="download-simple"></span><span>Baixar</span></button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -102,6 +132,7 @@
 
   <div class="dock" role="group" aria-label="Abrir e fechar o binder">
     <div class="segmented">
+      <button type="button" data-luva aria-pressed="false" hidden>Na luva</button>
       <button type="button" data-open="0" aria-pressed="true">Fechado</button>
       <button type="button" data-open="0.36" aria-pressed="false">Abas abertas</button>
       <button type="button" data-open="1" aria-pressed="false">Aberto</button>

@@ -17,10 +17,11 @@ import icoStack from '@phosphor-icons/core/assets/regular/stack.svg?raw';
 import icoX from '@phosphor-icons/core/assets/bold/x-bold.svg?raw';
 import icoSun from '@phosphor-icons/core/assets/regular/sun.svg?raw';
 import icoMoon from '@phosphor-icons/core/assets/regular/moon.svg?raw';
+import icoDownload from '@phosphor-icons/core/assets/regular/download-simple.svg?raw';
 
 const icons: Record<string, string> = {
   'upload-simple': icoUpload, 'book-open': icoBook, 'frame-corners': icoFrame,
-  camera: icoCamera, cube: icoCube, stack: icoStack, x: icoX, sun: icoSun, moon: icoMoon,
+  camera: icoCamera, cube: icoCube, stack: icoStack, x: icoX, sun: icoSun, moon: icoMoon, 'download-simple': icoDownload,
 };
 for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
   el.innerHTML = icons[el.dataset.icon!] ?? '';
@@ -86,7 +87,19 @@ sun.shadow.camera.left = sun.shadow.camera.bottom = -700;
 sun.shadow.camera.right = sun.shadow.camera.top = 700;
 sun.shadow.camera.far = 3000;
 sun.shadow.bias = -0.0005;
-scene.add(sun);
+scene.add(sun, sun.target);
+
+/** luz principal acompanha a câmera: sempre um pouco à direita e acima de quem olha */
+const _off = new THREE.Vector3();
+function followLight() {
+  const t = controls.target;
+  _off.subVectors(camera.position, t);
+  const az = Math.atan2(_off.x, _off.z);
+  const a = az + 0.6, el = 0.95, R = 1500;
+  sun.position.set(t.x + Math.sin(a) * Math.cos(el) * R, t.y + Math.sin(el) * R, t.z + Math.cos(a) * Math.cos(el) * R);
+  sun.target.position.copy(t);
+  scene.environmentRotation.y = az;
+}
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.ShadowMaterial({ opacity: 0.12 }));
 ground.rotation.x = -Math.PI / 2;
@@ -217,10 +230,26 @@ function setSlot(part: Part, st: SlotState, meta?: string) {
 }
 
 function syncSegmented() {
+  const btnIn = document.querySelector<HTMLButtonElement>('[data-luva]');
+  if (btnIn) { btnIn.hidden = !luva; btnIn.setAttribute('aria-pressed', String(!!luva && state.slide > 0.99)); }
   const btns = [...document.querySelectorAll<HTMLButtonElement>('[data-open]')];
   let best = btns[0], d = Infinity;
   for (const b of btns) { const k = Math.abs(Number(b.dataset.open) - state.open); if (k < d) { d = k; best = b; } }
-  for (const b of btns) b.setAttribute('aria-pressed', String(b === best && d < 0.06));
+  for (const b of btns) b.setAttribute('aria-pressed', String(b === best && d < 0.06 && state.slide < 0.01));
+}
+
+/*
+ * Com a luva na cena o slider controla as duas coisas em sequência:
+ * 0 = dentro da luva, LUVA_SPLIT = fora e fechado, 1 = aberto.
+ */
+const LUVA_SPLIT = 0.3;
+function sliderFromState() {
+  if (!luva) return state.open;
+  return state.slide > 0 ? (1 - state.slide) * LUVA_SPLIT : LUVA_SPLIT + state.open * (1 - LUVA_SPLIT);
+}
+function syncSlider() {
+  rngOpen.value = String(sliderFromState() * 100);
+  rngOpen.setAttribute('aria-label', luva ? 'Tirar da luva e abrir' : 'Abertura');
 }
 
 function scaleCover(l: CoverLayout, w: number, h: number): CoverLayout {
@@ -288,7 +317,6 @@ function rebuild(refit = false) {
     chkRings.checked ? { spec, count: spec.counts.includes(state.rings) ? state.rings : spec.counts[0] } : null, aniso,
   );
   if (chkInside.checked && chkLuva.checked) { state.open = 0; state.slide = 1; } else state.slide = 0;
-  rngOpen.value = String(state.open * 100);
   binder.setOpen(state.open);
   stage.add(binder.root);
 
@@ -303,6 +331,8 @@ function rebuild(refit = false) {
       placeLuva();
     }
   }
+  syncSlider();
+  syncSegmented();
   const { height } = binder.closedSize;
   stage.position.y = height / 2 + 0.5;
   if (refit) fit();
@@ -330,7 +360,7 @@ function placeLuva() {
 function applyPose() {
   binder?.setOpen(state.open);
   placeLuva();
-  rngOpen.value = String(state.open * 100);
+  syncSlider();
   syncSegmented();
 }
 
@@ -524,25 +554,130 @@ chkLuva.addEventListener('change', () => rebuild(true));
 chkInside.addEventListener('change', () => animateInside(chkInside.checked));
 rngOpen.addEventListener('input', () => {
   const v = Number(rngOpen.value) / 100;
-  if (state.slide > 0) { animateOpen(v); return; } // tira da luva e depois abre
   newAnim();
-  state.open = v;
+  if (luva) {
+    // trecho inicial: sai da luva (fechado); depois abre
+    if (v < LUVA_SPLIT) { state.open = 0; state.slide = 1 - v / LUVA_SPLIT; }
+    else { state.slide = 0; state.open = (v - LUVA_SPLIT) / (1 - LUVA_SPLIT); }
+    chkInside.checked = state.slide > 0.5;
+  } else {
+    state.slide = 0;
+    state.open = v;
+  }
   applyPose();
 });
+document.querySelector<HTMLButtonElement>('[data-luva]')?.addEventListener('click', () => {
+  chkInside.checked = true;
+  animateInside(true);
+});
 $('btnFit').addEventListener('click', fit);
-$('btnShot').addEventListener('click', () => {
-  renderer.render(scene, camera);
-  const src = renderer.domElement;
+// ---------- exportar imagem ----------
+const shotMenu = $('shotMenu'), btnShot = $('btnShot');
+const shot = { fmt: 'png' as 'png' | 'jpeg', bg: 'transparent' as 'transparent' | 'screen' | 'white' };
+function syncShot() {
+  for (const b of $('shotFmt').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.v === shot.fmt));
+  if (shot.fmt === 'jpeg' && shot.bg === 'transparent') shot.bg = 'white';
+  for (const b of $('shotBg').querySelectorAll<HTMLButtonElement>('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.v === shot.bg));
+    b.disabled = b.dataset.v === 'transparent' && shot.fmt === 'jpeg';
+    b.title = b.disabled ? 'JPEG não tem transparência' : '';
+  }
+}
+$('shotFmt').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
+  shot.fmt = b.dataset.v as typeof shot.fmt; syncShot();
+});
+$('shotBg').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b || b.disabled) return;
+  shot.bg = b.dataset.v as typeof shot.bg; syncShot();
+});
+syncShot();
+function toggleShot(open = shotMenu.hidden) {
+  shotMenu.hidden = !open;
+  btnShot.setAttribute('aria-expanded', String(open));
+}
+btnShot.addEventListener('click', () => toggleShot());
+document.addEventListener('pointerdown', e => {
+  if (!shotMenu.hidden && !(e.target as HTMLElement).closest('.shot-wrap')) toggleShot(false);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !shotMenu.hidden) { toggleShot(false); btnShot.focus(); } });
+
+const slug = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function shotName(ext: string) {
+  const e = state.model;
+  const d = new Date(), p2 = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+  const parts = ['binder', e?.size, e?.garra ? `${e.garra}mm` : '', e ? closureLabel(e.closure) : '', e?.variant ?? '',
+    state.open >= 0.99 ? 'aberto' : state.open > 0.01 ? 'abas-abertas' : 'fechado', stamp];
+  return parts.filter(Boolean).map(v => slug(String(v))).join('-') + '.' + ext;
+}
+
+/** renderiza recortado no binder (e na sombra), com o lado maior = long px */
+function renderShot(long: number, withShadow: boolean): HTMLCanvasElement {
+  // pontos a enquadrar: cantos do modelo e, com sombra, a projeção deles no chão
+  const box = new THREE.Box3().setFromObject(stage);
+  const pts: THREE.Vector3[] = [];
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
+  if (withShadow) {
+    const dir = new THREE.Vector3().subVectors(sun.target.position, sun.position).normalize();
+    const gy = ground.position.y;
+    if (dir.y < -1e-3) for (const c of pts.slice()) pts.push(c.clone().addScaledVector(dir, (gy - c.y) / dir.y));
+  }
+  const cam = camera.clone();
+  cam.clearViewOffset();
+  cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pts) {
+    const v = p.clone().project(cam);
+    x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+  }
+  const FH = 1000, FW = FH * cam.aspect;
+  let cx = (x0 + 1) / 2 * FW, cw = (x1 - x0) / 2 * FW;
+  let cy = (1 - y1) / 2 * FH, ch = (y1 - y0) / 2 * FH;
+  const m = Math.max(cw, ch) * 0.06; // margem
+  cx -= m; cy -= m; cw += 2 * m; ch += 2 * m;
+  const maxDim = Math.min(renderer.capabilities.maxTextureSize, 8192);
+  const L = Math.min(long, maxDim);
+  const k = L / Math.max(cw, ch);
+  const ow = Math.max(1, Math.round(cw * k)), oh = Math.max(1, Math.round(ch * k));
+  cam.setViewOffset(FW * k, FH * k, cx * k, cy * k, ow, oh);
+  cam.updateProjectionMatrix();
+
+  const prevSize = renderer.getSize(new THREE.Vector2()), prevRatio = renderer.getPixelRatio();
+  const prevGround = ground.visible;
+  ground.visible = withShadow;
+  renderer.setPixelRatio(1);
+  renderer.setSize(ow, oh, false);
+  renderer.render(scene, cam);
   const out = document.createElement('canvas');
-  out.width = src.width; out.height = src.height;
+  out.width = ow; out.height = oh;
   const ctx = out.getContext('2d')!;
-  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#eef0f2';
-  ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(src, 0, 0);
-  const a = document.createElement('a');
-  a.download = `binder-${(state.model?.size ?? '').replace(/\s+/g, '-')}.png`;
-  a.href = out.toDataURL('image/png');
-  a.click();
+  if (shot.bg !== 'transparent') {
+    ctx.fillStyle = shot.bg === 'white' ? '#ffffff' : getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#eef0f2';
+    ctx.fillRect(0, 0, ow, oh);
+  }
+  ctx.drawImage(renderer.domElement, 0, 0);
+  ground.visible = prevGround;
+  renderer.setPixelRatio(prevRatio);
+  renderer.setSize(prevSize.x, prevSize.y, false);
+  renderer.render(scene, camera);
+  return out;
+}
+
+$('shotGo').addEventListener('click', () => {
+  const out = renderShot(Number(($('shotSize') as HTMLSelectElement).value), ($('shotShadow') as HTMLInputElement).checked);
+  const type = shot.fmt === 'png' ? 'image/png' : 'image/jpeg';
+  out.toBlob(blob => {
+    if (!blob) { note('Não foi possível gerar a imagem.', 'warn'); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = shotName(shot.fmt === 'png' ? 'png' : 'jpg');
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    note(`Imagem exportada: ${a.download} (${out.width}×${out.height}).`);
+  }, type, 0.92);
+  toggleShot(false);
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
   b.addEventListener('click', () => {
@@ -552,6 +687,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
 
 renderer.setAnimationLoop(() => {
   controls.update();
+  followLight();
   renderer.render(scene, camera);
 });
 
@@ -582,6 +718,11 @@ renderer.setAnimationLoop(() => {
     binder.root.traverse(o => { if (o.name) { const b = new THREE.Box3().setFromObject(o); out[o.name] = [b.min.toArray(), b.max.toArray()]; } });
     return out;
   },
+  renderShot(long: number, shadow = true, fmt: 'png' | 'jpeg' = 'png', bg: 'transparent' | 'screen' | 'white' = 'transparent') {
+    shot.fmt = fmt; shot.bg = bg; syncShot();
+    return renderShot(long, shadow).toDataURL(fmt === 'png' ? 'image/png' : 'image/jpeg');
+  },
+  shotName,
   luvaBox() {
     if (!luva) return null;
     const b = new THREE.Box3().setFromObject(luva.root);
