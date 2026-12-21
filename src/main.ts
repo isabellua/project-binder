@@ -78,6 +78,7 @@ const camera = new THREE.PerspectiveCamera(32, 1, 5, 20000);
 camera.position.set(520, 260, 620);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2 - 0.01; // não passa para baixo do chão
 
 const sun = new THREE.DirectionalLight('#ffffff', 1.2);
 sun.position.set(300, 700, 400);
@@ -99,6 +100,26 @@ function followLight() {
   sun.position.set(t.x + Math.sin(a) * Math.cos(el) * R, t.y + Math.sin(el) * R, t.z + Math.cos(a) * Math.cos(el) * R);
   sun.target.position.copy(t);
   scene.environmentRotation.y = az;
+}
+
+/*
+ * Plano de corte próximo (near) ajustado à distância real até o modelo: de longe fica maior
+ * (precisão de profundidade), de perto encolhe até 0.5mm para o binder não aparecer fatiado.
+ */
+const _box = new THREE.Box3();
+const _ray = new THREE.Ray(), _hit = new THREE.Vector3();
+let modelSize = 500;
+function updateNear() {
+  _box.setFromObject(stage);
+  if (_box.isEmpty()) return;
+  // o alvo da órbita fica dentro do binder: o zoom para antes de a câmera entrar nele
+  _ray.origin.copy(controls.target);
+  _ray.direction.subVectors(camera.position, controls.target).normalize();
+  const exit = _box.containsPoint(controls.target) && _ray.intersectBox(_box, _hit) ? _hit.distanceTo(controls.target) : 0;
+  controls.minDistance = exit + Math.max(8, modelSize * 0.03);
+  const d = _box.distanceToPoint(camera.position);
+  const near = THREE.MathUtils.clamp(d * 0.5, 0.5, modelSize / 100);
+  if (Math.abs(near - camera.near) > 0.01) { camera.near = near; camera.updateProjectionMatrix(); }
 }
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.ShadowMaterial({ opacity: 0.12 }));
@@ -282,10 +303,15 @@ function setModel(e: CatalogEntry, keepArt = false) {
   rebuild(true);
 }
 
+function syncInsideAvailability() {
+  chkInside.disabled = !chkLuva.checked;
+  if (chkInside.disabled) chkInside.checked = false;
+}
 function syncLuvaAvailability() {
   const hasLuva = !!relatedEntry('luva', state.model);
   chkLuva.disabled = !hasLuva && !state.luva.art;
   if (chkLuva.disabled) chkLuva.checked = false;
+  syncInsideAvailability();
   $('luvaInfo').textContent = hasLuva || state.luva.art ? '' : 'Este tamanho não tem luva.';
 }
 
@@ -414,6 +440,7 @@ function fit() {
   controls.target.copy(center);
   const dir = new THREE.Vector3(0.75, 0.35, 0.9).normalize();
   camera.position.copy(center).addScaledVector(dir, size * 2.1 * Math.max(1, 1.15 / camera.aspect));
+  modelSize = size;
   camera.near = size / 100; camera.far = size * 20;
   camera.updateProjectionMatrix();
 }
@@ -550,7 +577,11 @@ selGarra.addEventListener('change', () => pick(selSize.value, selGarra.value, se
 selClosure.addEventListener('change', () => pick(selSize.value, selGarra.value, selClosure.value as ClosureKind, selVariant.value as VariantKind));
 selVariant.addEventListener('change', () => pick(selSize.value, selGarra.value, 'magnetico', selVariant.value as VariantKind));
 chkRings.addEventListener('change', () => rebuild());
-chkLuva.addEventListener('change', () => rebuild(true));
+chkLuva.addEventListener('change', () => {
+  if (!chkLuva.checked) chkInside.checked = false; // sem luva na cena, o binder não está dentro dela
+  syncInsideAvailability();
+  rebuild(true);
+});
 chkInside.addEventListener('change', () => animateInside(chkInside.checked));
 rngOpen.addEventListener('input', () => {
   const v = Number(rngOpen.value) / 100;
@@ -688,12 +719,13 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
 renderer.setAnimationLoop(() => {
   controls.update();
   followLight();
+  updateNear();
   renderer.render(scene, camera);
 });
 
 // expõe para testes automatizados
 (window as any).__binder = {
-  state, setModel, catalog, onFile,
+  state, setModel, catalog, onFile, scene,
   view(az: number, el: number, dist = 1) {
     const t = controls.target, r = camera.position.distanceTo(t) * dist;
     const a = az * Math.PI / 180, e = el * Math.PI / 180;

@@ -135,7 +135,9 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
     }
     disposables.push(geo);
     // ordem dos grupos do BoxGeometry: +x, -x, +y, -y, +z, -z
-    const mesh = new THREE.Mesh(geo, [extMat, extMat, extMat, extMat, extMat, inMat]);
+    // pontas da placa: na dobradiça ficam escondidas pelo tecido (papel); nas pontas livres, a arte
+    const freeA = !p || p === P[0], freeB = !p || p === P[P.length - 1];
+    const mesh = new THREE.Mesh(geo, [freeB ? extMat : paperMat, freeA ? extMat : paperMat, extMat, extMat, extMat, inMat]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = p?.role ?? '';
@@ -221,10 +223,15 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
   };
 
   /** fita do vinco: p0 (ponta da mãe) -> m (dobra, fixa na mãe) -> início da filha */
-  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; m: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry }
+  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; m: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry; geoIn: THREE.BufferGeometry }
   const ribbons: Ribbon[] = [];
   const ribbonMat = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.65, side: THREE.DoubleSide });
-  disposables.push(ribbonMat);
+  // fita vista por fora: arte externa; por dentro: impressão interna (ou papel)
+  const ribbonOut = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.65, side: THREE.FrontSide });
+  const intTex = int ? makeTexture(int.canvas, aniso) : null;
+  const ribbonIn = new THREE.MeshStandardMaterial({ map: intTex, color: intTex ? '#ffffff' : PAPER, roughness: 0.8, side: THREE.FrontSide });
+  disposables.push(ribbonMat, ribbonOut, ribbonIn);
+  if (intTex) disposables.push(intTex);
 
   const spine = new THREE.Group();
   const spinePivot = P[Li].x0;
@@ -261,15 +268,36 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
         // + tampas de topo e base (p0, m, p1, p1', p0'): fecham o vão de 2mm na quina
         const capUv = new Array(10).fill(0).flatMap((_, i) => [um / W, i < 5 ? vt : vb]);
         geo.setAttribute('uv', new THREE.Float32BufferAttribute([ua / W, vt, um / W, vt, ub / W, vt, ua / W, vb, um / W, vb, ub / W, vb, ...capUv], 2));
-        geo.setIndex([0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 6, 7, 8, 6, 8, 9, 6, 9, 10, 11, 13, 12, 11, 14, 13, 11, 15, 14]);
-        const mesh = new THREE.Mesh(geo, ribbonMat);
+        // ordem dos triângulos: face da frente para fora (depende do lado da corrente)
+        const stripOut = dir > 0 ? [0, 4, 1, 0, 3, 4, 1, 5, 2, 1, 4, 5] : [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4];
+        const stripIn = [stripOut[0], stripOut[2], stripOut[1], stripOut[3], stripOut[5], stripOut[4], stripOut[6], stripOut[8], stripOut[7], stripOut[9], stripOut[11], stripOut[10]];
+        geo.setIndex([...stripOut, 6, 7, 8, 6, 8, 9, 6, 9, 10, 11, 13, 12, 11, 14, 13, 11, 15, 14]);
+        geo.addGroup(0, 12, 0);
+        geo.addGroup(12, 18, 1);
+        const mesh = new THREE.Mesh(geo, [ribbonOut, ribbonMat]);
         mesh.castShadow = true;
-        parent.add(mesh);
-        disposables.push(geo);
+        // forro de dentro do vinco: rente à face interna das placas, UV da impressão interna
+        const geoIn = new THREE.BufferGeometry();
+        geoIn.setAttribute('position', new THREE.Float32BufferAttribute(new Array(18).fill(0), 3));
+        let iu = [0, 0, 0], ivt = 0, ivb = 0;
+        const ip = int?.layout.panels.find(q => q.role === par.role);
+        if (int && ip) {
+          const IW = int.layout.widthMM, IH = int.layout.heightMM;
+          const pc = (par.x0 + par.x1) / 2, ic = (ip.x0 + ip.x1) / 2;
+          iu = [ua, um, ub].map(xx => (ic - (xx - pc)) / IW);
+          const dy = Hb / 2 - IH / 2;
+          ivt = 1 + dy / IH; ivb = 1 - (Hb - dy) / IH;
+        }
+        geoIn.setAttribute('uv', new THREE.Float32BufferAttribute([iu[0], ivt, iu[1], ivt, iu[2], ivt, iu[0], ivb, iu[1], ivb, iu[2], ivb], 2));
+        geoIn.setIndex(stripIn);
+        const meshIn = new THREE.Mesh(geoIn, ribbonIn);
+        meshIn.receiveShadow = true;
+        parent.add(mesh, meshIn);
+        disposables.push(geo, geoIn);
         // na parede a fita dobra na quina da ponta da mãe (fecha a quina rente à parede)
         const mU = foldOf(ch.role) === 'wall' ? BOARD : 0;
         ribbons.push({
-          parent, child: g, dir, geo,
+          parent, child: g, dir, geo, geoIn,
           p0: [parEnd - parentPivot, -parentPivotZ],
           m: [parEnd + dir * mU - parentPivot, -parentPivotZ],
           q: [chStart - pivot, -pivotZ],
@@ -299,6 +327,16 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
         rb.p0, rb.m,
         [rb.child.position.x + qx * cs + qz * sn, rb.child.position.z - qx * sn + qz * cs],
       ];
+      // a fita avança 0.5mm sobre cada placa: sem fresta na emenda em ângulos rasantes
+      const ov = 0.5;
+      const unit = (a: [number, number], b: [number, number]): [number, number] | null => {
+        const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+        return l < 1e-6 ? null : [dx / l, dz / l];
+      };
+      const tA = unit(pts[0], pts[1]) ?? unit(pts[0], pts[2]);
+      const tB = unit(pts[1], pts[2]) ?? unit(pts[0], pts[2]);
+      if (tA) { const m0 = pts[1][0] === pts[0][0] && pts[1][1] === pts[0][1]; pts[0] = [pts[0][0] - tA[0] * ov, pts[0][1] - tA[1] * ov]; if (m0) pts[1] = pts[0]; }
+      if (tB) pts[2] = [pts[2][0] + tB[0] * ov, pts[2][1] + tB[1] * ov];
       // normal para fora de cada trecho; no ponto do meio, média dos dois trechos
       const nrm = (i: number, j: number): [number, number] => {
         const dx = pts[j][0] - pts[i][0], dz = pts[j][1] - pts[i][1], len = Math.hypot(dx, dz);
@@ -328,6 +366,16 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       pos.needsUpdate = true;
       rb.geo.computeVertexNormals();
       rb.geo.computeBoundingSphere();
+      // forro: mesmo caminho recuado pela espessura (fica rente à face interna e cobre as pontas das placas)
+      const posIn = rb.geoIn.attributes.position as THREE.BufferAttribute, di = BOARD + 0.05;
+      pts.forEach(([x, z], i) => {
+        const [nx, nz] = ns[i], l = Math.hypot(nx, nz) || 1;
+        posIn.setXYZ(i, x - nx / l * di, h, z - nz / l * di);
+        posIn.setXYZ(i + 3, x - nx / l * di, -h, z - nz / l * di);
+      });
+      posIn.needsUpdate = true;
+      rb.geoIn.computeVertexNormals();
+      rb.geoIn.computeBoundingSphere();
     }
   }
 
@@ -429,49 +477,52 @@ export function buildLuva(canvas: HTMLCanvasElement, l: LuvaLayout, aniso = 8): 
   const uvOf = (x: number, y: number) => [Math.min(1, Math.max(0, x / W)), Math.min(1, Math.max(0, 1 - y / H))];
 
   type V = [number, number, number];
-  function quad(pts: V[], img: [number, number][], normal: V) {
-    const vec = pts.map(p => new THREE.Vector3(...p));
-    const n = new THREE.Vector3(...normal);
-    const cross = new THREE.Vector3().subVectors(vec[1], vec[0]).cross(new THREE.Vector3().subVectors(vec[2], vec[0]));
-    let idx = [0, 1, 2, 0, 2, 3];
-    if (cross.dot(n) < 0) idx = [0, 2, 1, 0, 3, 2];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(vec.flatMap(v => [v.x, v.y, v.z]), 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(img.flatMap(([x, y]) => uvOf(x, y)), 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const outer = new THREE.Mesh(geo, mat);
-    outer.castShadow = true;
-    // lado de dentro, deslocado pela espessura
-    const geoIn = geo.clone();
-    geoIn.translate(-n.x * BOARD, -n.y * BOARD, -n.z * BOARD);
-    geoIn.setIndex([idx[0], idx[2], idx[1], idx[3], idx[5], idx[4]]);
-    geoIn.computeVertexNormals();
-    root.add(outer, new THREE.Mesh(geoIn, paper));
-    geos.push(geo, geoIn);
-    // bordas da placa: fecham os 2mm entre a face externa e a interna
-    const off = n.clone().multiplyScalar(-BOARD);
-    const rim: number[] = [];
-    for (let i = 0; i < 4; i++) {
-      const p0 = vec[i], p1 = vec[(i + 1) % 4], q1 = p1.clone().add(off), q0 = p0.clone().add(off);
-      rim.push(...[p0, p1, q1, p0, q1, q0].flatMap(v => [v.x, v.y, v.z]));
+  /**
+   * Parede da luva como bloco sólido [min,max], sem sobrepor as vizinhas (evita faces coplanares
+   * piscando nas quinas). A face externa (eixo/sinal) recebe a arte; o mapeamento vem do retângulo
+   * `pts` (cantos na face externa) com as coordenadas da arte `img`.
+   */
+  function slab(min: V, max: V, axis: 0 | 1 | 2, sign: 1 | -1, pts: V[], img: [number, number][]) {
+    const size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+    const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
+    geo.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+    const p0 = new THREE.Vector3(...pts[0]), e1 = new THREE.Vector3(...pts[1]).sub(p0), e3 = new THREE.Vector3(...pts[3]).sub(p0);
+    const l1 = e1.lengthSq(), l3 = e3.lengthSq();
+    const outerGroup = axis * 2 + (sign > 0 ? 0 : 1), innerGroup = axis * 2 + (sign > 0 ? 1 : 0);
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    const v = new THREE.Vector3();
+    for (const g of geo.groups) {
+      if (g.materialIndex !== outerGroup) continue;
+      for (let k = g.start; k < g.start + g.count; k++) {
+        const i = geo.index!.getX(k);
+        v.fromBufferAttribute(pos, i).sub(p0);
+        const a = v.dot(e1) / l1, c = v.dot(e3) / l3;
+        const ix = img[0][0] + a * (img[1][0] - img[0][0]) + c * (img[3][0] - img[0][0]);
+        const iy = img[0][1] + a * (img[1][1] - img[0][1]) + c * (img[3][1] - img[0][1]);
+        const [u, w] = uvOf(ix, iy);
+        uv.setXY(i, u, w);
+      }
     }
-    const geoRim = new THREE.BufferGeometry();
-    geoRim.setAttribute('position', new THREE.Float32BufferAttribute(rim, 3));
-    geoRim.computeVertexNormals();
-    const rimMesh = new THREE.Mesh(geoRim, rimMat);
-    rimMesh.castShadow = true;
-    root.add(rimMesh);
-    geos.push(geoRim);
+    const mats: THREE.Material[] = [rimMat, rimMat, rimMat, rimMat, rimMat, rimMat];
+    mats[outerGroup] = mat;
+    mats[innerGroup] = paper;
+    const mesh = new THREE.Mesh(geo, mats);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    geos.push(geo);
   }
-  const x = D / 2, y = fh / 2, z = fw / 2;
+  const x = D / 2, y = fh / 2, z = fw / 2, t = BOARD;
   const [a1, b1] = l.face1, [af, bf] = l.fundo, [a2, b2] = l.face2;
   const T = l.top, B = l.bottom;
-  quad([[x, y, z], [x, y, -z], [x, -y, -z], [x, -y, z]], [[a1, T], [b1, T], [b1, B], [a1, B]], [1, 0, 0]);
-  quad([[x, y, -z], [-x, y, -z], [-x, -y, -z], [x, -y, -z]], [[af, T], [bf, T], [bf, B], [af, B]], [0, 0, -1]);
-  quad([[-x, y, -z], [-x, y, z], [-x, -y, z], [-x, -y, -z]], [[a2, T], [b2, T], [b2, B], [a2, B]], [-1, 0, 0]);
-  quad([[x, y, z], [x, y, -z], [-x, y, -z], [-x, y, z]], [[a1, T], [b1, T], [b1, T - D], [a1, T - D]], [0, 1, 0]);
-  quad([[x, -y, z], [x, -y, -z], [-x, -y, -z], [-x, -y, z]], [[a1, B], [b1, B], [b1, B + D], [a1, B + D]], [0, -1, 0]);
+  // faces grandes: altura e profundidade inteiras
+  slab([x - t, -y, -z], [x, y, z], 0, 1, [[x, y, z], [x, y, -z], [x, -y, -z], [x, -y, z]], [[a1, T], [b1, T], [b1, B], [a1, B]]);
+  slab([-x, -y, -z], [-x + t, y, z], 0, -1, [[-x, y, -z], [-x, y, z], [-x, -y, z], [-x, -y, -z]], [[a2, T], [b2, T], [b2, B], [a2, B]]);
+  // topo e base: entre as faces grandes, profundidade inteira
+  slab([-x + t, y - t, -z], [x - t, y, z], 1, 1, [[x, y, z], [x, y, -z], [-x, y, -z], [-x, y, z]], [[a1, T], [b1, T], [b1, T - D], [a1, T - D]]);
+  slab([-x + t, -y, -z], [x - t, -y + t, z], 1, -1, [[x, -y, z], [x, -y, -z], [-x, -y, -z], [-x, -y, z]], [[a1, B], [b1, B], [b1, B + D], [a1, B + D]]);
+  // fundo: entre as faces grandes e entre topo e base
+  slab([-x + t, -y + t, -z], [x - t, y - t, -z + t], 2, -1, [[x, y, -z], [-x, y, -z], [-x, -y, -z], [x, -y, -z]], [[af, T], [bf, T], [bf, B], [af, B]]);
   return {
     root, size: { w: fw, h: fh, d: D },
     dispose() { tex.dispose(); mat.dispose(); paper.dispose(); rimMat.dispose(); geos.forEach(g => g.dispose()); },
