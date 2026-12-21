@@ -104,7 +104,8 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
   const hinges: Hinge[] = [];
   const groupsByRole = new Map<Role, RoleGroup>();
   const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.85 });
-  disposables.push(paperMat);
+  const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
+  disposables.push(paperMat, hiddenMat);
 
   /** Placa (ou tira de tecido do vinco) de a até b em x do arquivo, girando em torno de `pivot`. */
   function panelMesh(p: Panel | null, a: number, b: number, pivot: number, pivotZ = 0, thick = BOARD): THREE.Mesh {
@@ -135,9 +136,13 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
     }
     disposables.push(geo);
     // ordem dos grupos do BoxGeometry: +x, -x, +y, -y, +z, -z
-    // pontas da placa: na dobradiça ficam escondidas pelo tecido (papel); nas pontas livres, a arte
+    // pontas da placa: na dobradiça ficam dentro da fita (por fora) e do forro (por dentro), então
+    // não são desenhadas (senão vazam como fio claro na emenda); nas pontas livres, a arte
     const freeA = !p || p === P[0], freeB = !p || p === P[P.length - 1];
-    const mesh = new THREE.Mesh(geo, [freeB ? extMat : paperMat, freeA ? extMat : paperMat, extMat, extMat, extMat, inMat]);
+    const k = p ? P.indexOf(p) : -1;
+    const ribA = k > 0 && p!.x0 - P[k - 1].x1 > 0.1, ribB = k >= 0 && k < P.length - 1 && P[k + 1].x0 - p!.x1 > 0.1;
+    const endA = freeA ? extMat : ribA ? hiddenMat : paperMat, endB = freeB ? extMat : ribB ? hiddenMat : paperMat;
+    const mesh = new THREE.Mesh(geo, [endB, endA, extMat, extMat, extMat, inMat]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = p?.role ?? '';
@@ -223,15 +228,12 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
   };
 
   /** fita do vinco: p0 (ponta da mãe) -> m (dobra, fixa na mãe) -> início da filha */
-  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; m: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry; geoIn: THREE.BufferGeometry }
+  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; m: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry; geoIn: THREE.BufferGeometry; x0: number; x2: number; lo: number; hi: number }
   const ribbons: Ribbon[] = [];
   const ribbonMat = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.65, side: THREE.DoubleSide });
   // fita vista por fora: arte externa; por dentro: impressão interna (ou papel)
   const ribbonOut = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.65, side: THREE.FrontSide });
-  const intTex = int ? makeTexture(int.canvas, aniso) : null;
-  const ribbonIn = new THREE.MeshStandardMaterial({ map: intTex, color: intTex ? '#ffffff' : PAPER, roughness: 0.8, side: THREE.FrontSide });
-  disposables.push(ribbonMat, ribbonOut, ribbonIn);
-  if (intTex) disposables.push(intTex);
+  disposables.push(ribbonMat, ribbonOut);
 
   const spine = new THREE.Group();
   const spinePivot = P[Li].x0;
@@ -276,21 +278,18 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
         geo.addGroup(12, 18, 1);
         const mesh = new THREE.Mesh(geo, [ribbonOut, ribbonMat]);
         mesh.castShadow = true;
-        // forro de dentro do vinco: rente à face interna das placas, UV da impressão interna
+        // forro de dentro do vinco: rente à face interna das placas. Mesma montagem do lado de
+        // dentro das placas (margem externa dobrada + papel + impressão interna só onde ela cobre)
         const geoIn = new THREE.BufferGeometry();
         geoIn.setAttribute('position', new THREE.Float32BufferAttribute(new Array(18).fill(0), 3));
-        let iu = [0, 0, 0], ivt = 0, ivb = 0;
-        const ip = int?.layout.panels.find(q => q.role === par.role);
-        if (int && ip) {
-          const IW = int.layout.widthMM, IH = int.layout.heightMM;
-          const pc = (par.x0 + par.x1) / 2, ic = (ip.x0 + ip.x1) / 2;
-          iu = [ua, um, ub].map(xx => (ic - (xx - pc)) / IW);
-          const dy = Hb / 2 - IH / 2;
-          ivt = 1 + dy / IH; ivb = 1 - (Hb - dy) / IH;
-        }
-        geoIn.setAttribute('uv', new THREE.Float32BufferAttribute([iu[0], ivt, iu[1], ivt, iu[2], ivt, iu[0], ivb, iu[1], ivb, iu[2], ivb], 2));
+        geoIn.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2));
         geoIn.setIndex(stripIn);
-        const meshIn = new THREE.Mesh(geoIn, ribbonIn);
+        const OV = 0.5;
+        const lo = Math.min(ga, gb) - OV, hi = Math.max(ga, gb) + OV;
+        const linTex = makeTexture(insideCanvas({ ...par }, lo, hi), aniso);
+        const linMat = new THREE.MeshStandardMaterial({ map: linTex, roughness: 0.8, side: THREE.FrontSide });
+        disposables.push(linTex, linMat);
+        const meshIn = new THREE.Mesh(geoIn, linMat);
         meshIn.receiveShadow = true;
         parent.add(mesh, meshIn);
         disposables.push(geo, geoIn);
@@ -298,6 +297,8 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
         const mU = foldOf(ch.role) === 'wall' ? BOARD : 0;
         ribbons.push({
           parent, child: g, dir, geo, geoIn,
+          // x do arquivo nas pontas da fita (já com o avanço sobre as placas)
+          x0: ua - dir * OV, x2: ub + dir * OV, lo, hi,
           p0: [parEnd - parentPivot, -parentPivotZ],
           m: [parEnd + dir * mU - parentPivot, -parentPivotZ],
           q: [chStart - pivot, -pivotZ],
@@ -328,7 +329,7 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
         [rb.child.position.x + qx * cs + qz * sn, rb.child.position.z - qx * sn + qz * cs],
       ];
       // a fita avança 0.5mm sobre cada placa: sem fresta na emenda em ângulos rasantes
-      const ov = 0.5;
+      const ov = 0.5; // igual a OV da criação
       const unit = (a: [number, number], b: [number, number]): [number, number] | null => {
         const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
         return l < 1e-6 ? null : [dx / l, dz / l];
@@ -345,6 +346,20 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       const n01 = nrm(0, 1), n12 = nrm(1, 2);
       const pick = (n: [number, number], alt: [number, number]): [number, number] => (n[0] || n[1] ? n : alt);
       const ns: [number, number][] = [pick(n01, n12), pick([n01[0] + n12[0], n01[1] + n12[1]], n12), pick(n12, n01)];
+      // UV proporcional ao comprimento: a arte segue contínua como papel colado, sem pular
+      // metade do vão quando o ponto de dobra coincide com a ponta da mãe
+      const l01 = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+      const l12 = Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]);
+      const fm = l01 + l12 > 1e-6 ? l01 / (l01 + l12) : 0.5;
+      const xs = [rb.x0, rb.x0 + (rb.x2 - rb.x0) * fm, rb.x2];
+      const uvO = rb.geo.attributes.uv as THREE.BufferAttribute, uvI = rb.geoIn.attributes.uv as THREE.BufferAttribute;
+      const vt = 1 - L.top / H, vb = 1 - L.bottom / H;
+      xs.forEach((x, i) => {
+        uvO.setXY(i, x / W, vt); uvO.setXY(i + 3, x / W, vb);
+        const u = (x - rb.lo) / (rb.hi - rb.lo);
+        uvI.setXY(i, u, 1); uvI.setXY(i + 3, u, 0);
+      });
+      uvO.needsUpdate = true; uvI.needsUpdate = true;
       const pos = rb.geo.attributes.position as THREE.BufferAttribute;
       pts.forEach(([x, z], i) => {
         const [nx, nz] = ns[i], l = Math.hypot(nx, nz) || 1;
