@@ -23,10 +23,10 @@ npm run build    # gera dist/ (site estático)
 
 - Intervalos de até 4,5 mm entre guias = vinco entre placas. Guias no meio de uma placa são ignoradas.
 - 3 placas: contracapa · lombada · capa (fechamento simples).
-- 5 placas com pontas iguais: orelha oculta · contracapa · lombada · capa · orelha parede (magnético).
-- 5 placas com pontas diferentes: aba frontal · parede · contracapa · lombada · capa (magnético com aba frontal).
+- 5 placas com pontas iguais: orelha interna · contracapa · lombada · capa · orelha externa (magnético).
+- 5 placas com pontas diferentes: orelha frontal · orelha lateral · contracapa · lombada · capa (magnético com aba frontal).
 - Impressão interna: mesma lógica, mas espelhada (o arquivo é visto por dentro).
-- Luva: 4 guias verticais (face · fundo · face) e 2 horizontais.
+- Luva: 4 guias verticais (face frontal · fundo · face traseira) e 2 horizontais.
 - Espessura do papelão: 2 mm (`BOARD` em `src/binder3d.ts`).
 
 ## Catálogo de modelos
