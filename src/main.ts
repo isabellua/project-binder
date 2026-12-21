@@ -541,6 +541,7 @@ function handleLuva(art: LoadedArt) {
   chkLuva.checked = true;
 }
 
+$('emptyPick').addEventListener('click', () => ($('fileCapa') as HTMLInputElement).click());
 for (const [id, part] of [['fileCapa', 'capa'], ['fileInterna', 'interna'], ['fileLuva', 'luva']] as const) {
   $<HTMLInputElement>(id).addEventListener('change', ev => {
     const f = (ev.target as HTMLInputElement).files?.[0];

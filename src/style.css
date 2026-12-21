@@ -60,6 +60,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* cor sólida no html: o Safari do iPhone pinta a área em volta da barra flutuante com ela */
+html { background-color: var(--bg); }
 body {
   min-height: 100dvh;
   overflow: hidden;
@@ -105,6 +107,7 @@ button, input, select { font: inherit; color: inherit; }
 .empty strong { color: var(--ink); font-weight: 600; }
 .empty .icon { width: 22px; height: 22px; color: var(--accent); }
 .empty[hidden] { display: flex; opacity: 0; transform: translate(-50%, -8px); }
+.empty-pick { display: none; }
 
 .progress {
   position: absolute; left: 0; right: 0; top: 0; height: 3px; overflow: hidden; z-index: var(--z-ui);
@@ -222,7 +225,22 @@ button, input, select { font: inherit; color: inherit; }
 .drop-meta { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drop[data-state='loading'] .drop-meta { color: var(--ink-2); }
 .drop[data-state='loading'] > .icon { background: var(--accent-soft); color: var(--accent); }
-.drop[data-state='loading'] > .icon svg { animation: spin 0.9s linear infinite; }
+/* carregando: o ícone some e um bloco morfa (quadrado, círculo, gota) no lugar dele */
+.drop > .icon { position: relative; }
+.drop > .icon svg { transition: opacity 0.2s var(--ease), transform 0.3s var(--ease); }
+.drop > .icon::after {
+  content: ''; position: absolute; inset: 8px; border-radius: 3px;
+  background: var(--accent); opacity: 0; transform: scale(0.4);
+  transition: opacity 0.2s var(--ease), transform 0.3s var(--ease);
+}
+.drop[data-state='loading'] > .icon svg { opacity: 0; transform: scale(0.5); }
+.drop[data-state='loading'] > .icon::after { opacity: 1; transform: none; animation: morph 1.6s var(--ease) infinite; }
+@keyframes morph {
+  0%, 100% { border-radius: 3px; transform: scale(1); }
+  25% { border-radius: 50%; transform: scale(0.72); }
+  50% { border-radius: 62% 38% 58% 42% / 44% 60% 40% 56%; transform: scale(0.92); }
+  75% { border-radius: 50% 50% 8px 50%; transform: scale(0.8); }
+}
 .drop[data-state='ok'] { border-style: solid; border-color: var(--line); }
 .drop[data-state='ok'] > .icon { background: var(--accent); color: var(--accent-ink); }
 .drop[data-state='error'] { border-style: solid; border-color: var(--error); background: var(--error-soft); }
@@ -243,7 +261,6 @@ button, input, select { font: inherit; color: inherit; }
 .drop-remove:hover { background: var(--remove-hover); transform: translateY(-50%) scale(1.08); }
 .drop-remove:active { transform: translateY(-50%) scale(0.94); }
 .drop-remove:focus-visible { outline: 2px solid var(--remove); outline-offset: 2px; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* interruptores */
 .switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; user-select: none; padding: 3px 0; }
@@ -316,7 +333,21 @@ input[type=range] { width: 160px; accent-color: var(--accent); cursor: pointer; 
     flex-direction: column; gap: 6px; padding: 6px 6px 8px; border-radius: 22px;
   }
   .dock input[type=range] { width: calc(100% - 20px); }
-  .empty { left: 50%; top: 60px; width: max-content; max-width: calc(100% - 24px); }
+  /* celular: aviso vira pílula no canto, fora do fichário, e abre o seletor de arquivo */
+  html { background-color: var(--surface-solid); }
+  .panel { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .empty {
+    z-index: calc(var(--z-ui) + 2); left: 12px; top: 12px; transform: none;
+    gap: 6px; padding: 0 12px 0 10px; height: 36px; border-radius: 999px; pointer-events: auto;
+  }
+  .empty[hidden] { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+  .empty p { display: none; }
+  .empty .icon { width: 18px; height: 18px; }
+  .empty-pick {
+    display: block; padding: 0; border: 0; background: none; cursor: pointer;
+    font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap;
+  }
+  .empty-pick::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
