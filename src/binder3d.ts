@@ -135,7 +135,9 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
     }
     disposables.push(geo);
     // ordem dos grupos do BoxGeometry: +x, -x, +y, -y, +z, -z
-    const mesh = new THREE.Mesh(geo, [extMat, extMat, extMat, extMat, extMat, inMat]);
+    // pontas da placa: na dobradiça ficam escondidas pelo tecido (papel); nas pontas livres, a arte
+    const freeA = !p || p === P[0], freeB = !p || p === P[P.length - 1];
+    const mesh = new THREE.Mesh(geo, [freeB ? extMat : paperMat, freeA ? extMat : paperMat, extMat, extMat, extMat, inMat]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = p?.role ?? '';
@@ -221,10 +223,15 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
   };
 
   /** fita do vinco: p0 (ponta da mãe) -> m (dobra, fixa na mãe) -> início da filha */
-  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; m: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry }
+  interface Ribbon { parent: THREE.Group; child: THREE.Group; p0: [number, number]; m: [number, number]; q: [number, number]; dir: number; geo: THREE.BufferGeometry; geoIn: THREE.BufferGeometry }
   const ribbons: Ribbon[] = [];
   const ribbonMat = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.65, side: THREE.DoubleSide });
-  disposables.push(ribbonMat);
+  // fita vista por fora: arte externa; por dentro: impressão interna (ou papel)
+  const ribbonOut = new THREE.MeshStandardMaterial({ map: extTex, roughness: 0.65, side: THREE.FrontSide });
+  const intTex = int ? makeTexture(int.canvas, aniso) : null;
+  const ribbonIn = new THREE.MeshStandardMaterial({ map: intTex, color: intTex ? '#ffffff' : PAPER, roughness: 0.8, side: THREE.FrontSide });
+  disposables.push(ribbonMat, ribbonOut, ribbonIn);
+  if (intTex) disposables.push(intTex);
 
   const spine = new THREE.Group();
   const spinePivot = P[Li].x0;
@@ -261,15 +268,36 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
         // + tampas de topo e base (p0, m, p1, p1', p0'): fecham o vão de 2mm na quina
         const capUv = new Array(10).fill(0).flatMap((_, i) => [um / W, i < 5 ? vt : vb]);
         geo.setAttribute('uv', new THREE.Float32BufferAttribute([ua / W, vt, um / W, vt, ub / W, vt, ua / W, vb, um / W, vb, ub / W, vb, ...capUv], 2));
-        geo.setIndex([0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 6, 7, 8, 6, 8, 9, 6, 9, 10, 11, 13, 12, 11, 14, 13, 11, 15, 14]);
-        const mesh = new THREE.Mesh(geo, ribbonMat);
+        // ordem dos triângulos: face da frente para fora (depende do lado da corrente)
+        const stripOut = dir > 0 ? [0, 4, 1, 0, 3, 4, 1, 5, 2, 1, 4, 5] : [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4];
+        const stripIn = [stripOut[0], stripOut[2], stripOut[1], stripOut[3], stripOut[5], stripOut[4], stripOut[6], stripOut[8], stripOut[7], stripOut[9], stripOut[11], stripOut[10]];
+        geo.setIndex([...stripOut, 6, 7, 8, 6, 8, 9, 6, 9, 10, 11, 13, 12, 11, 14, 13, 11, 15, 14]);
+        geo.addGroup(0, 12, 0);
+        geo.addGroup(12, 18, 1);
+        const mesh = new THREE.Mesh(geo, [ribbonOut, ribbonMat]);
         mesh.castShadow = true;
-        parent.add(mesh);
-        disposables.push(geo);
+        // forro de dentro do vinco: rente à face interna das placas, UV da impressão interna
+        const geoIn = new THREE.BufferGeometry();
+        geoIn.setAttribute('position', new THREE.Float32BufferAttribute(new Array(18).fill(0), 3));
+        let iu = [0, 0, 0], ivt = 0, ivb = 0;
+        const ip = int?.layout.panels.find(q => q.role === par.role);
+        if (int && ip) {
+          const IW = int.layout.widthMM, IH = int.layout.heightMM;
+          const pc = (par.x0 + par.x1) / 2, ic = (ip.x0 + ip.x1) / 2;
+          iu = [ua, um, ub].map(xx => (ic - (xx - pc)) / IW);
+          const dy = Hb / 2 - IH / 2;
+          ivt = 1 + dy / IH; ivb = 1 - (Hb - dy) / IH;
+        }
+        geoIn.setAttribute('uv', new THREE.Float32BufferAttribute([iu[0], ivt, iu[1], ivt, iu[2], ivt, iu[0], ivb, iu[1], ivb, iu[2], ivb], 2));
+        geoIn.setIndex(stripIn);
+        const meshIn = new THREE.Mesh(geoIn, ribbonIn);
+        meshIn.receiveShadow = true;
+        parent.add(mesh, meshIn);
+        disposables.push(geo, geoIn);
         // na parede a fita dobra na quina da ponta da mãe (fecha a quina rente à parede)
         const mU = foldOf(ch.role) === 'wall' ? BOARD : 0;
         ribbons.push({
-          parent, child: g, dir, geo,
+          parent, child: g, dir, geo, geoIn,
           p0: [parEnd - parentPivot, -parentPivotZ],
           m: [parEnd + dir * mU - parentPivot, -parentPivotZ],
           q: [chStart - pivot, -pivotZ],
@@ -299,6 +327,16 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
         rb.p0, rb.m,
         [rb.child.position.x + qx * cs + qz * sn, rb.child.position.z - qx * sn + qz * cs],
       ];
+      // a fita avança 0.5mm sobre cada placa: sem fresta na emenda em ângulos rasantes
+      const ov = 0.5;
+      const unit = (a: [number, number], b: [number, number]): [number, number] | null => {
+        const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+        return l < 1e-6 ? null : [dx / l, dz / l];
+      };
+      const tA = unit(pts[0], pts[1]) ?? unit(pts[0], pts[2]);
+      const tB = unit(pts[1], pts[2]) ?? unit(pts[0], pts[2]);
+      if (tA) { const m0 = pts[1][0] === pts[0][0] && pts[1][1] === pts[0][1]; pts[0] = [pts[0][0] - tA[0] * ov, pts[0][1] - tA[1] * ov]; if (m0) pts[1] = pts[0]; }
+      if (tB) pts[2] = [pts[2][0] + tB[0] * ov, pts[2][1] + tB[1] * ov];
       // normal para fora de cada trecho; no ponto do meio, média dos dois trechos
       const nrm = (i: number, j: number): [number, number] => {
         const dx = pts[j][0] - pts[i][0], dz = pts[j][1] - pts[i][1], len = Math.hypot(dx, dz);
@@ -328,6 +366,16 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       pos.needsUpdate = true;
       rb.geo.computeVertexNormals();
       rb.geo.computeBoundingSphere();
+      // forro: mesmo caminho recuado pela espessura (fica rente à face interna e cobre as pontas das placas)
+      const posIn = rb.geoIn.attributes.position as THREE.BufferAttribute, di = BOARD + 0.05;
+      pts.forEach(([x, z], i) => {
+        const [nx, nz] = ns[i], l = Math.hypot(nx, nz) || 1;
+        posIn.setXYZ(i, x - nx / l * di, h, z - nz / l * di);
+        posIn.setXYZ(i + 3, x - nx / l * di, -h, z - nz / l * di);
+      });
+      posIn.needsUpdate = true;
+      rb.geoIn.computeVertexNormals();
+      rb.geoIn.computeBoundingSphere();
     }
   }
 
