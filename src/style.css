@@ -118,7 +118,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- barra superior ---------- */
 .topbar {
-  position: fixed; z-index: var(--z-ui);
+  position: fixed; z-index: calc(var(--z-ui) + 1); /* acima do dock: o menu de exportar abre por cima */
   top: 16px; left: calc(var(--panel-w) + 32px); right: 16px;
   display: flex; align-items: center; gap: 16px;
   pointer-events: none;
@@ -295,6 +295,7 @@ button, input, select { font: inherit; color: inherit; }
 .segmented button[aria-pressed='true'] { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgb(30 36 46 / 0.14); }
 
 input[type=range] { width: 160px; accent-color: var(--accent); cursor: pointer; }
+.segmented button[hidden] { display: none; }
 
 /* ---------- celular: painel vira folha inferior ---------- */
 @media (max-width: 760px) {
@@ -303,15 +304,18 @@ input[type=range] { width: 160px; accent-color: var(--accent); cursor: pointer; 
   #viewport { position: fixed; inset: 0 0 auto 0; height: 58dvh; }
   .topbar { left: 12px; right: 12px; top: 12px; }
   .model-name { display: none; }
-  .btn span:last-child { display: none; }
-  .btn { width: 36px; padding: 0; justify-content: center; }
+  .topbar .actions > .btn > span:not(.icon), .topbar .shot-wrap > .btn > span:not(.icon) { display: none; }
+  .topbar .actions > .btn, .topbar .shot-wrap > .btn { width: 36px; padding: 0; justify-content: center; }
   .panel {
     position: relative; top: auto; bottom: auto; left: auto; width: auto;
     margin: calc(58dvh - 20px) 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; border-bottom: 0;
     min-height: 42dvh; padding-bottom: 96px; overflow: visible;
   }
-  .dock { position: absolute; left: 50%; bottom: auto; top: calc(58dvh - 76px); padding-right: 6px; }
-  .dock input[type=range] { display: none; }
+  .dock {
+    position: absolute; left: 50%; bottom: auto; top: calc(58dvh - 112px);
+    flex-direction: column; gap: 6px; padding: 6px 6px 8px; border-radius: 22px;
+  }
+  .dock input[type=range] { width: calc(100% - 20px); }
   .empty { left: 50%; top: 60px; width: max-content; max-width: calc(100% - 24px); }
 }
 

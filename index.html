@@ -41,7 +41,7 @@
       <button id="btnTheme" class="btn ghost icon-only" type="button" aria-label="Mudar para tema escuro" title="Mudar para tema escuro"><span class="icon" data-icon="moon"></span></button>
       <button id="btnFit" class="btn ghost" type="button"><span class="icon" data-icon="frame-corners"></span><span>Centralizar</span></button>
       <div class="shot-wrap">
-        <button id="btnShot" class="btn" type="button" aria-expanded="false" aria-controls="shotMenu"><span class="icon" data-icon="camera"></span><span>Salvar imagem</span></button>
+        <button id="btnShot" class="btn" type="button" aria-expanded="false" aria-controls="shotMenu"><span class="icon" data-icon="camera"></span><span>Exportar imagem</span></button>
         <div id="shotMenu" class="shot-menu" role="dialog" aria-label="Exportar imagem" hidden>
           <div class="shot-row">
             <span class="shot-label">Formato</span>
@@ -132,6 +132,7 @@
 
   <div class="dock" role="group" aria-label="Abrir e fechar o binder">
     <div class="segmented">
+      <button type="button" data-luva aria-pressed="false" hidden>Na luva</button>
       <button type="button" data-open="0" aria-pressed="true">Fechado</button>
       <button type="button" data-open="0.36" aria-pressed="false">Abas abertas</button>
       <button type="button" data-open="1" aria-pressed="false">Aberto</button>

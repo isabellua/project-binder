@@ -230,10 +230,26 @@ function setSlot(part: Part, st: SlotState, meta?: string) {
 }
 
 function syncSegmented() {
+  const btnIn = document.querySelector<HTMLButtonElement>('[data-luva]');
+  if (btnIn) { btnIn.hidden = !luva; btnIn.setAttribute('aria-pressed', String(!!luva && state.slide > 0.99)); }
   const btns = [...document.querySelectorAll<HTMLButtonElement>('[data-open]')];
   let best = btns[0], d = Infinity;
   for (const b of btns) { const k = Math.abs(Number(b.dataset.open) - state.open); if (k < d) { d = k; best = b; } }
-  for (const b of btns) b.setAttribute('aria-pressed', String(b === best && d < 0.06));
+  for (const b of btns) b.setAttribute('aria-pressed', String(b === best && d < 0.06 && state.slide < 0.01));
+}
+
+/*
+ * Com a luva na cena o slider controla as duas coisas em sequência:
+ * 0 = dentro da luva, LUVA_SPLIT = fora e fechado, 1 = aberto.
+ */
+const LUVA_SPLIT = 0.3;
+function sliderFromState() {
+  if (!luva) return state.open;
+  return state.slide > 0 ? (1 - state.slide) * LUVA_SPLIT : LUVA_SPLIT + state.open * (1 - LUVA_SPLIT);
+}
+function syncSlider() {
+  rngOpen.value = String(sliderFromState() * 100);
+  rngOpen.setAttribute('aria-label', luva ? 'Tirar da luva e abrir' : 'Abertura');
 }
 
 function scaleCover(l: CoverLayout, w: number, h: number): CoverLayout {
@@ -301,7 +317,6 @@ function rebuild(refit = false) {
     chkRings.checked ? { spec, count: spec.counts.includes(state.rings) ? state.rings : spec.counts[0] } : null, aniso,
   );
   if (chkInside.checked && chkLuva.checked) { state.open = 0; state.slide = 1; } else state.slide = 0;
-  rngOpen.value = String(state.open * 100);
   binder.setOpen(state.open);
   stage.add(binder.root);
 
@@ -316,6 +331,8 @@ function rebuild(refit = false) {
       placeLuva();
     }
   }
+  syncSlider();
+  syncSegmented();
   const { height } = binder.closedSize;
   stage.position.y = height / 2 + 0.5;
   if (refit) fit();
@@ -343,7 +360,7 @@ function placeLuva() {
 function applyPose() {
   binder?.setOpen(state.open);
   placeLuva();
-  rngOpen.value = String(state.open * 100);
+  syncSlider();
   syncSegmented();
 }
 
@@ -537,10 +554,21 @@ chkLuva.addEventListener('change', () => rebuild(true));
 chkInside.addEventListener('change', () => animateInside(chkInside.checked));
 rngOpen.addEventListener('input', () => {
   const v = Number(rngOpen.value) / 100;
-  if (state.slide > 0) { animateOpen(v); return; } // tira da luva e depois abre
   newAnim();
-  state.open = v;
+  if (luva) {
+    // trecho inicial: sai da luva (fechado); depois abre
+    if (v < LUVA_SPLIT) { state.open = 0; state.slide = 1 - v / LUVA_SPLIT; }
+    else { state.slide = 0; state.open = (v - LUVA_SPLIT) / (1 - LUVA_SPLIT); }
+    chkInside.checked = state.slide > 0.5;
+  } else {
+    state.slide = 0;
+    state.open = v;
+  }
   applyPose();
+});
+document.querySelector<HTMLButtonElement>('[data-luva]')?.addEventListener('click', () => {
+  chkInside.checked = true;
+  animateInside(true);
 });
 $('btnFit').addEventListener('click', fit);
 // ---------- exportar imagem ----------
@@ -647,7 +675,7 @@ $('shotGo').addEventListener('click', () => {
     a.href = url;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    note(`Imagem salva: ${a.download} (${out.width}×${out.height}).`);
+    note(`Imagem exportada: ${a.download} (${out.width}×${out.height}).`);
   }, type, 0.92);
   toggleShot(false);
 });
