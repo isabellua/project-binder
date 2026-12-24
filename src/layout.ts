@@ -140,7 +140,7 @@ export function ringSpec(size: string, garra: number | null): RingSpec {
     return { type: 'D', diameter: d, counts: d === 65 ? [2] : [3] };
   }
   if (size === 'A5 EXTRA WIDE') return { type: 'D', diameter: d, counts: d === 65 ? [2] : [3] };
-  return { type: 'D', diameter: d, counts: [4, 3] }; // A4 e A4 WIDE
+  return { type: 'D', diameter: d, counts: [3] }; // A4 e A4 WIDE: só 3 argolas (o de 4 do STEP foi teste)
 }
 
 export function closureLabel(c: Closure | null): string {
