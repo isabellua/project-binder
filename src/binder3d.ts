@@ -430,7 +430,6 @@ function addRings(spec: RingSpec, count: number, Hb: number, groups: Map<Role, R
   const metal = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.22 });
   const out: { dispose(): void }[] = [metal];
   const d = spec.diameter;
-  const tube = d <= 25 ? 1.1 : d <= 40 ? 1.5 : 2;
 
   let ys: number[];
   if (spec.type === 'O' && count === 6) {
@@ -458,30 +457,89 @@ function addRings(spec: RingSpec, count: number, Hb: number, groups: Map<Role, R
     g.group.add(group);
   } else {
     const g = groups.get('contracapa')!;
-    const x0 = -9; // perna reta do D perto da lombada
-    const z0 = -BOARD - 1.6;
-    const r = d / 2;
-    const path = new THREE.CurvePath<THREE.Vector3>();
-    path.add(new THREE.LineCurve3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x0, 0, z0 - d)));
-    const arc = new THREE.EllipseCurve(x0, z0 - r, r * 1.05, r, Math.PI / 2, -Math.PI / 2, false, 0);
-    const pts = arc.getPoints(40).map(p => new THREE.Vector3(p.x, 0, p.y));
-    // EllipseCurve vai de +90° a -90° passando por 180° (lado -x, longe da lombada)
-    path.add(new THREE.CatmullRomCurve3(pts.reverse()));
-    const ring = new THREE.TubeGeometry(path, 80, tube, 12, false);
-    const plate = new THREE.BoxGeometry(22, span + 30, 1.6);
-    plate.translate(x0 - 6, 0, -BOARD - 0.8);
-    group.add(new THREE.Mesh(plate, metal));
-    for (const y of ys) {
-      const m = new THREE.Mesh(ring, metal);
-      m.position.y = y;
-      m.castShadow = true;
-      group.add(m);
-    }
-    out.push(plate, ring);
+    const mech = buildDRingMechanism(d, ys, Hb, metal);
+    out.push(...mech.disposables);
+    // perna reta do D a 27 mm do início da contracapa (lado da lombada), como no modelo STEP da garra
+    mech.group.rotation.y = Math.PI;           // arco para -x (longe da lombada), altura para -z (dentro)
+    mech.group.position.set(-27 - mech.legOffset, 0, -BOARD);
+    group.add(mech.group);
     group.position.set(g.start - g.pivot, 0, -g.pivotZ); // referência: início da contracapa, face externa
     g.group.add(group);
   }
   return out;
+}
+
+/**
+ * Mecanismo de argola D, tirado do STEP "GARRA BINDER A4" (garra de 75 mm): barra de 36 x 16 mm em cúpula
+ * (topo reto de 4 mm e laterais em raio 16), pontas arredondadas, arame de 4 mm.
+ * Linha central do D (75 mm): base reta em z=5 de x=-7 a 2, cantos de raio 14 em (-7,19) e (-7,65),
+ * perna reta em x=-21, arco de raio 37 com centro em (2,42). Outros tamanhos: mesma forma em escala.
+ * Frame local: X atravessa (perna em -X), Y ao longo, Z altura.
+ */
+function buildDRingMechanism(d: number, ys: number[], Hb: number, metal: THREE.Material) {
+  const disposables: { dispose(): void }[] = [];
+  const grp = new THREE.Group();
+  const k = d / 75;
+  const wr = d >= 50 ? 2 : 1.5;                // raio do arame
+  const big = d >= 50;
+  const BW = big ? 36 : 28, BH = big ? 16 : 12;  // barra (35 mm: menor, suposição)
+  const Lb = Math.min(Hb - 20, Math.max(...ys.map(Math.abs)) * 2 + 60);
+
+  // barra: perfil em cúpula extrudado + pontas em meia cúpula
+  const rr = BH, flat = BW / 2 - rr;
+  const prof = new THREE.Shape();
+  prof.moveTo(-BW / 2, 0);
+  prof.absarc(-flat, 0, rr, Math.PI, Math.PI / 2, true);
+  prof.lineTo(flat, rr);
+  prof.absarc(flat, 0, rr, Math.PI / 2, 0, true);
+  prof.lineTo(-BW / 2, 0);
+  const Ls = Lb - 2 * rr;
+  const bar = new THREE.ExtrudeGeometry(prof, { depth: Ls, bevelEnabled: false, curveSegments: 20 });
+  bar.rotateX(Math.PI / 2);
+  bar.translate(0, Ls / 2, 0);
+  bar.computeVertexNormals();
+  const cap = new THREE.SphereGeometry(rr, 24, 10, Math.PI, Math.PI, 0, Math.PI / 2);
+  cap.rotateX(Math.PI / 2);
+  cap.scale(BW / 2 / rr, 1, 1);
+  cap.translate(0, Ls / 2, 0);
+  disposables.push(bar, cap);
+  const barMesh = new THREE.Mesh(bar, metal);
+  barMesh.name = 'ringbar';
+  barMesh.castShadow = true;
+  grp.add(barMesh);
+  for (const rot of [0, Math.PI]) {
+    const m = new THREE.Mesh(cap, metal);
+    m.rotation.z = rot;
+    m.castShadow = true;
+    grp.add(m);
+  }
+
+  // linha central do D, aberta no topo (onde as duas metades se encontram)
+  const R = 37 * k, rc = 14 * k, st = 9 * k;
+  const zb = 5, xa = 2 * k, xc = xa - st, xl = xc - rc;
+  const pts: THREE.Vector3[] = [];
+  const P = (x: number, z: number) => pts.push(new THREE.Vector3(x, 0, z));
+  const arcPts = (cx: number, cz: number, r: number, a0: number, a1: number, n: number) => {
+    for (let i = 0; i <= n; i++) { const t = a0 + (a1 - a0) * (i / n); P(cx + r * Math.cos(t), cz + r * Math.sin(t)); }
+  };
+  const gapA = 0.6 / R;
+  arcPts(xa, zb + R, R, Math.PI / 2 - gapA, -Math.PI / 2, 48);   // arco grande, do topo até a base
+  P(xc, zb);                                                     // base reta
+  arcPts(xc, zb + rc, rc, -Math.PI / 2, -Math.PI, 12);           // canto inferior
+  P(xl, zb + 2 * R - rc);                                        // perna reta
+  arcPts(xc, zb + 2 * R - rc, rc, Math.PI, Math.PI / 2, 12);     // canto superior
+  P(xa - 0.6, zb + 2 * R);                                       // topo reto até a abertura
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  for (let i = 1; i < pts.length; i++) if (pts[i].distanceTo(pts[i - 1]) > 1e-6) path.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
+  const ring = new THREE.TubeGeometry(path, 220, wr, 12, false);
+  disposables.push(ring);
+  for (const y of ys) {
+    const m = new THREE.Mesh(ring, metal);
+    m.position.y = y;
+    m.castShadow = true;
+    grp.add(m);
+  }
+  return { group: grp, disposables, legOffset: -xl };
 }
 
 /**
