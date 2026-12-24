@@ -472,18 +472,22 @@ function addRings(spec: RingSpec, count: number, Hb: number, groups: Map<Role, R
 /**
  * Mecanismo de argola D, tirado do STEP "GARRA BINDER A4" (garra de 75 mm): barra de 36 x 16 mm em cúpula
  * (topo reto de 4 mm e laterais em raio 16), pontas arredondadas, arame de 4 mm.
- * Linha central do D (75 mm): base reta em z=5 de x=-7 a 2, cantos de raio 14 em (-7,19) e (-7,65),
- * perna reta em x=-21, arco de raio 37 com centro em (2,42). Outros tamanhos: mesma forma em escala.
+ * Forma do D do STEP: arco de raio 37, cantos de raio 14, trechos retos de 9 (em escala por tamanho).
+ * Medidas por tamanho (base, altura total) da tabela PD280-3 do fornecedor; altura interna = garra.
  * Frame local: X atravessa (perna em -X), Y ao longo, Z altura.
  */
 function buildDRingMechanism(d: number, ys: number[], Hb: number, metal: THREE.Material) {
   const disposables: { dispose(): void }[] = [];
   const grp = new THREE.Group();
-  const k = d / 75;
-  const wr = d >= 50 ? 2 : 1.5;                // raio do arame
-  const big = d >= 50;
-  const BW = big ? 36 : 28, BH = big ? 16 : 12;  // barra (35 mm: menor, suposição)
-  const Lb = Math.min(Hb - 20, Math.max(...ys.map(Math.abs)) * 2 + 60);
+  // tabela do fornecedor (PD280-3-xx/yy): diâmetro interno -> largura da base e altura total
+  const PD: [number, number, number][] = [[16, 20, 25], [19, 20, 30], [25, 26, 35], [30, 26, 42], [35, 26, 45], [38, 26, 55], [45, 26, 60], [50, 26, 65], [65, 36, 82], [76, 36, 93]];
+  const row = PD.reduce((a, b) => (Math.abs(b[0] - d) < Math.abs(a[0] - d) ? b : a));
+  const sc = d / row[0];
+  const BW = row[1], Htot = row[2] * sc;
+  const BH = BW >= 36 ? 16 : BW * 0.46;        // altura da barra: 16 mm na base de 36 (STEP); proporcional nas outras
+  const wr = d >= 50 ? 2 : 1.5;                // raio do arame (4 mm no STEP)
+  // 3 argolas: 280 mm (PD280); 4 argolas: 300 mm (STEP)
+  const Lb = Math.min(Hb - 20, ys.length === 4 ? 300 : ys.length === 3 ? 280 : Math.max(...ys.map(Math.abs)) * 2 + 60);
 
   // barra: perfil em cúpula extrudado + pontas em meia cúpula
   const rr = BH, flat = BW / 2 - rr;
@@ -515,8 +519,9 @@ function buildDRingMechanism(d: number, ys: number[], Hb: number, metal: THREE.M
   }
 
   // linha central do D, aberta no topo (onde as duas metades se encontram)
-  const R = 37 * k, rc = 14 * k, st = 9 * k;
-  const zb = 5, xa = 2 * k, xc = xa - st, xl = xc - rc;
+  // D: altura interna = d, topo externo = altura total da tabela; cantos e trechos retos na proporção do STEP
+  const R = d / 2 + wr, k = R / 37, rc = 14 * k, st = 9 * k;
+  const zb = Htot - wr - 2 * R, xa = 2 * k, xc = xa - st, xl = xc - rc;
   const pts: THREE.Vector3[] = [];
   const P = (x: number, z: number) => pts.push(new THREE.Vector3(x, 0, z));
   const arcPts = (cx: number, cz: number, r: number, a0: number, a1: number, n: number) => {
