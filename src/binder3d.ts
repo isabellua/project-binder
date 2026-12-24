@@ -433,29 +433,28 @@ function addRings(spec: RingSpec, count: number, Hb: number, groups: Map<Role, R
   const tube = d <= 25 ? 1.1 : d <= 40 ? 1.5 : 2;
 
   let ys: number[];
-  if (count === 2) ys = [-1, 1].map(k => k * Math.min(40, Hb * 0.2));
+  if (spec.type === 'O' && count === 6) {
+    // mecanismo de 6 furos (A5): furos a 19-19-70-19-19 mm, como nas fichas do fornecedor
+    const gaps = [19, 19, 70, 19, 19];
+    const tot = gaps.reduce((a, b) => a + b, 0);
+    ys = [-tot / 2];
+    for (const g of gaps) ys.push(ys[ys.length - 1] + g);
+  } else if (count === 2) ys = [-1, 1].map(k => k * Math.min(40, Hb * 0.2));
   else if (count === 3) { const s = Math.min(108, Hb * 0.3); ys = [-s, 0, s]; }
   else if (count === 4) { const s = Hb >= 280 ? 80 : Hb * 0.24; ys = [-1.5, -0.5, 0.5, 1.5].map(k => k * s); }
-  else if (count === 6) { const c = Hb * 0.3, p = Math.min(9.5, Hb * 0.06); ys = [-c - p, -c + p, -p, p, c - p, c + p]; }
   else { ys = Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * (Hb * 0.7) / Math.max(1, count - 1)); }
   const span = Math.max(...ys) - Math.min(...ys);
 
   const group = new THREE.Group();
+  group.name = 'rings';
   if (spec.type === 'O') {
     const g = groups.get('lombada')!;
-    const cx = spineW / 2;
-    const plate = new THREE.BoxGeometry(Math.min(spineW - 6, 18), span + 30, 1.6);
-    plate.translate(cx, 0, -BOARD - 0.8);
-    const torus = new THREE.TorusGeometry(d / 2, tube, 16, 64);
-    torus.rotateX(Math.PI / 2);
-    group.add(new THREE.Mesh(plate, metal));
-    for (const y of ys) {
-      const m = new THREE.Mesh(torus, metal);
-      m.position.set(cx, y, -BOARD - 1.6 - d / 2 + tube);
-      m.castShadow = true;
-      group.add(m);
-    }
-    out.push(plate, torus);
+    const mech = buildORingMechanism(d, ys, span, Hb, metal);
+    out.push(...mech.disposables);
+    // mecanismo montado em pé no meio da lombada, voltado para dentro (-z)
+    mech.group.rotation.y = Math.PI;
+    mech.group.position.set(spineW / 2, 0, -BOARD);
+    group.add(mech.group);
     g.group.add(group);
   } else {
     const g = groups.get('contracapa')!;
@@ -483,6 +482,107 @@ function addRings(spec: RingSpec, count: number, Hb: number, groups: Map<Role, R
     g.group.add(group);
   }
   return out;
+}
+
+/**
+ * Mecanismo de argola O (fichário tipo planner): barra cromada em arco, alavancas curvas nas pontas,
+ * dois rebites e argolas que saem da costura da barra, abertas no topo.
+ * Medidas da ficha LTR216-6-30/20: base 20 mm, comprimento total 226 (interno 216), argola interna 30,
+ * externa 34, altura total 36. Frame local: X atravessa a barra, Y ao longo, Z altura (para fora da placa).
+ */
+function buildORingMechanism(d: number, ys: number[], span: number, Hb: number, metal: THREE.Material) {
+  const disposables: { dispose(): void }[] = [];
+  const grp = new THREE.Group();
+  const W = d <= 20 ? 15 : 20;                 // largura da base
+  const Hbar = W * 0.42;                       // altura do arco da barra
+  const wire = d <= 20 ? 1.6 : 2;              // espessura do arame da argola
+  const Lb = Math.min(Hb - 8, d >= 30 && ys.length === 6 ? 226 : span + 70);
+  const lever = 5;                             // cada alavanca ocupa ~5 mm na ponta
+  const Li = Lb - 2 * lever;
+
+  // barra: perfil superelíptico (topo achatado, bordas arredondadas) extrudado ao longo de Y
+  const prof = new THREE.Shape();
+  const N = 28;
+  for (let i = 0; i <= N; i++) {
+    const t = Math.PI * (i / N);               // 0..π, de +x para -x
+    const c = Math.cos(t), sN = Math.sin(t);
+    const x = (W / 2) * Math.sign(c) * Math.pow(Math.abs(c), 0.7);
+    const z = Hbar * Math.pow(sN, 0.45);
+    if (i === 0) prof.moveTo(x, 0); else prof.lineTo(x, z);
+  }
+  prof.lineTo(-W / 2, 0);
+  const bar = new THREE.ExtrudeGeometry(prof, { depth: Li, bevelEnabled: false, curveSegments: 1 });
+  bar.rotateX(Math.PI / 2);                    // forma-y -> altura Z, extrusão -> -Y
+  bar.translate(0, Li / 2, 0);
+  bar.computeVertexNormals();
+  const barMesh = new THREE.Mesh(bar, metal);
+  barMesh.name = 'ringbar';
+  barMesh.castShadow = true;
+  grp.add(barMesh);
+  disposables.push(bar);
+
+  // alavancas: tira curva que sobe e se abre para fora em cada ponta
+  const R = W * 0.5, th = 0.9, t1 = 1.4;
+  const lv = new THREE.Shape();
+  const u0 = Li / 2 - 3, v0 = Hbar * 0.45;
+  const arcPts = (r: number) => Array.from({ length: 13 }, (_, i) => {
+    const t = (t1 * i) / 12;
+    return [u0 + r * Math.sin(t), v0 + R - r * Math.cos(t)] as [number, number];
+  });
+  const outer = arcPts(R), inner = arcPts(R - th).reverse();
+  outer.forEach(([u, v], i) => (i ? lv.lineTo(u, v) : lv.moveTo(u, v)));
+  inner.forEach(([u, v]) => lv.lineTo(u, v));
+  lv.closePath();
+  const lw = W * 0.72;
+  const lev = new THREE.ExtrudeGeometry(lv, { depth: lw, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2, curveSegments: 1 });
+  lev.translate(0, 0, -lw / 2);
+  // forma (u, v, extrusão) -> (Y, Z, X)
+  lev.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
+  lev.computeVertexNormals();
+  disposables.push(lev);
+  for (const sgn of [1, -1]) {
+    const m = new THREE.Mesh(lev, metal);
+    if (sgn < 0) m.rotation.z = Math.PI;       // espelha para a outra ponta sem inverter normais
+    m.castShadow = true;
+    grp.add(m);
+  }
+
+  // rebites: anel + furo escuro no topo da barra, perto das pontas
+  const hole = new THREE.MeshStandardMaterial({ color: '#2a2b2f', metalness: 0.6, roughness: 0.5 });
+  const rivet = new THREE.TorusGeometry(2.4, 0.85, 10, 28);
+  const disc = new THREE.CircleGeometry(1.8, 24);
+  disposables.push(hole, rivet, disc);
+  const yR = Math.max(...ys.map(Math.abs)) + (ys.length === 6 ? 13 : 10);
+  for (const y of [yR, -yR]) {
+    if (Math.abs(y) > Li / 2 - 3) continue;
+    const r = new THREE.Mesh(rivet, metal); r.position.set(0, y, Hbar + 0.1);
+    const h = new THREE.Mesh(disc, hole); h.position.set(0, y, Hbar + 0.05);
+    grp.add(r, h);
+  }
+
+  // argolas: círculo no plano XZ, centro acima da barra; abertura fina no topo (onde as metades se encontram)
+  const Rr = d / 2 + wire / 2;
+  const hc = d / 2 + wire + 2;                 // 30 mm: centro a 19 mm da base, topo a 36
+  const gap = 0.5 / Rr;
+  // cada argola são duas metades: do ponto onde entra na barra até a abertura no topo
+  const zCut = Hbar * 0.5;
+  const thC = Math.asin(Math.max(-1, (zCut - hc) / Rr)); // ângulo (negativo) onde a argola some dentro da barra
+  const arc = Math.PI / 2 - gap - thC;
+  const half = new THREE.TorusGeometry(Rr, wire / 2, 12, 40, arc);
+  half.rotateZ(thC);                            // metade direita: de thC até π/2 - gap
+  const halfL = half.clone();
+  halfL.rotateY(Math.PI);                       // espelho em x: metade esquerda
+  for (const h of [half, halfL]) h.rotateX(Math.PI / 2);   // plano XY -> XZ
+  disposables.push(half, halfL);
+  for (const y of ys) {
+    for (const h of [half, halfL]) {
+      const m = new THREE.Mesh(h, metal);
+      m.position.set(0, y, hc);
+      m.castShadow = true;
+      grp.add(m);
+    }
+  }
+  return { group: grp, disposables };
 }
 
 export interface LuvaModel { root: THREE.Group; size: { w: number; h: number; d: number }; dispose(): void }
