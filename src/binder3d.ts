@@ -339,14 +339,17 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       ];
       // a fita avança 0.5mm sobre cada placa: sem fresta na emenda em ângulos rasantes
       const ov = 0.5; // igual a OV da criação
-      const unit = (a: [number, number], b: [number, number]): [number, number] | null => {
-        const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
-        return l < 1e-6 ? null : [dx / l, dz / l];
-      };
-      const tA = unit(pts[0], pts[1]) ?? unit(pts[0], pts[2]);
-      const tB = unit(pts[1], pts[2]) ?? unit(pts[0], pts[2]);
-      if (tA) { const m0 = pts[1][0] === pts[0][0] && pts[1][1] === pts[0][1]; pts[0] = [pts[0][0] - tA[0] * ov, pts[0][1] - tA[1] * ov]; if (m0) pts[1] = pts[0]; }
-      if (tB) pts[2] = [pts[2][0] + tB[0] * ov, pts[2][1] + tB[1] * ov];
+      // avanço sobre a mãe ao longo da própria mãe e sobre a filha ao longo da própria filha.
+      // Antes a ponta da filha avançava na direção da fita: na quina fechada (orelha externa)
+      // a fita passava 0,5mm para fora da face da orelha e mostrava de novo o começo da arte.
+      const tP: [number, number] = [rb.dir, 0];
+      const tC: [number, number] = [rb.dir * cs, -rb.dir * sn];
+      const m0 = pts[1][0] === pts[0][0] && pts[1][1] === pts[0][1];
+      const q = pts[2];
+      pts[0] = [pts[0][0] - tP[0] * ov, pts[0][1] - tP[1] * ov];
+      // sem quina própria na mãe: a dobra do papel é o canto da filha (q)
+      pts[1] = m0 ? q : pts[1];
+      pts[2] = [q[0] + tC[0] * ov, q[1] + tC[1] * ov];
       // normal para fora de cada trecho; no ponto do meio, média dos dois trechos
       const nrm = (i: number, j: number): [number, number] => {
         const dx = pts[j][0] - pts[i][0], dz = pts[j][1] - pts[i][1], len = Math.hypot(dx, dz);
@@ -360,7 +363,8 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       const l01 = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
       const l12 = Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]);
       const fm = l01 + l12 > 1e-6 ? l01 / (l01 + l12) : 0.5;
-      const xs = [rb.x0, rb.x0 + (rb.x2 - rb.x0) * fm, rb.x2];
+      // com a dobra no canto da filha, a arte da filha começa exatamente nele
+      const xs = [rb.x0, m0 ? rb.x2 - rb.dir * ov : rb.x0 + (rb.x2 - rb.x0) * fm, rb.x2];
       const uvO = rb.geo.attributes.uv as THREE.BufferAttribute, uvI = rb.geoIn.attributes.uv as THREE.BufferAttribute;
       const vt = 1 - L.top / H, vb = 1 - L.bottom / H;
       xs.forEach((x, i) => {
