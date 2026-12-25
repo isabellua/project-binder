@@ -271,20 +271,20 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       const [ga, gb] = dir > 0 ? [par.x1, ch.x0] : [ch.x1, par.x0];
       if (gb - ga > 0.1) {
         const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(48).fill(0), 3));
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(new Array(54).fill(0), 3));
         const ua = dir > 0 ? ga : gb, ub = dir > 0 ? gb : ga; // ua = lado da mãe
         const um = (ua + ub) / 2;
         const vt = 1 - L.top / H, vb = 1 - L.bottom / H;
         // vértices: topo p0, m, p1; base p0, m, p1
         // + tampas de topo e base (p0, m, p1, p1', p0'): fecham o vão de 2mm na quina
-        const capUv = new Array(10).fill(0).flatMap((_, i) => [um / W, i < 5 ? vt : vb]);
+        const capUv = new Array(12).fill(0).flatMap((_, i) => [um / W, i < 6 ? vt : vb]);
         geo.setAttribute('uv', new THREE.Float32BufferAttribute([ua / W, vt, um / W, vt, ub / W, vt, ua / W, vb, um / W, vb, ub / W, vb, ...capUv], 2));
         // ordem dos triângulos: face da frente para fora (depende do lado da corrente)
         const stripOut = dir > 0 ? [0, 4, 1, 0, 3, 4, 1, 5, 2, 1, 4, 5] : [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4];
         const stripIn = [stripOut[0], stripOut[2], stripOut[1], stripOut[3], stripOut[5], stripOut[4], stripOut[6], stripOut[8], stripOut[7], stripOut[9], stripOut[11], stripOut[10]];
-        geo.setIndex([...stripOut, 6, 7, 8, 6, 8, 9, 6, 9, 10, 11, 13, 12, 11, 14, 13, 11, 15, 14]);
+        geo.setIndex([...stripOut, 6, 7, 8, 6, 8, 9, 6, 9, 10, 6, 10, 11, 12, 14, 13, 12, 15, 14, 12, 16, 15, 12, 17, 16]);
         geo.addGroup(0, 12, 0);
-        geo.addGroup(12, 18, 1);
+        geo.addGroup(12, 24, 1);
         const mesh = new THREE.Mesh(geo, [ribbonOut, ribbonMat]);
         mesh.castShadow = true;
         // forro de dentro do vinco: rente à face interna das placas. Mesma montagem do lado de
@@ -382,14 +382,18 @@ export function buildBinder(ext: Art, int: Art | null, rings: { spec: RingSpec; 
       // tampas: contorno externo + pontos da face interna das pontas (recuados BOARD)
       const nIn = (n: [number, number]): [number, number] => { const l = Math.hypot(n[0], n[1]) || 1; return [n[0] / l, n[1] / l]; };
       const a0 = nIn(ns[0]), a2 = nIn(ns[2]);
+      // canto interno da dobra (meia-esquadria): com a quina fechada a tampa cobre também o vão
+      // entre a ponta da capa e a orelha, que antes ficava aberto (buraco visto de cima)
+      const dot = a0[0] * a2[0] + a0[1] * a2[1], k = BOARD / Math.max(0.2, 1 + dot);
       const ring: [number, number][] = [
         pts[0], pts[1], pts[2],
         [pts[2][0] - a2[0] * BOARD, pts[2][1] - a2[1] * BOARD],
+        [pts[1][0] - (a0[0] + a2[0]) * k, pts[1][1] - (a0[1] + a2[1]) * k],
         [pts[0][0] - a0[0] * BOARD, pts[0][1] - a0[1] * BOARD],
       ];
       ring.forEach(([x, z], i) => {
         pos.setXYZ(6 + i, x, h, z);
-        pos.setXYZ(11 + i, x, -h, z);
+        pos.setXYZ(12 + i, x, -h, z);
       });
       pos.needsUpdate = true;
       rb.geo.computeVertexNormals();
