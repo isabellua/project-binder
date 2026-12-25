@@ -78,7 +78,6 @@ const camera = new THREE.PerspectiveCamera(32, 1, 5, 20000);
 camera.position.set(520, 260, 620);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.maxPolarAngle = Math.PI / 2 - 0.01; // não passa para baixo do chão
 
 const sun = new THREE.DirectionalLight('#ffffff', 1.2);
 sun.position.set(300, 700, 400);
