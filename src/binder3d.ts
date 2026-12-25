@@ -548,7 +548,7 @@ function buildDRingMechanism(d: number, ys: number[], Hb: number, metal: THREE.M
 }
 
 /**
- * Mecanismo de argola O (fichário tipo planner): barra cromada em arco, alavancas curvas nas pontas,
+ * Mecanismo de argola O (fichário tipo planner): barra cromada em arco com pontas arredondadas (sem alavanca),
  * dois rebites e argolas que saem da costura da barra, abertas no topo.
  * Medidas da ficha LTR216-6-30/20: base 20 mm, comprimento total 226 (interno 216), argola interna 30,
  * externa 34, altura total 36. Frame local: X atravessa a barra, Y ao longo, Z altura (para fora da placa).
@@ -560,8 +560,7 @@ function buildORingMechanism(d: number, ys: number[], span: number, Hb: number, 
   const Hbar = W * 0.42;                       // altura do arco da barra
   const wire = d <= 20 ? 1.6 : 2;              // espessura do arame da argola
   const Lb = Math.min(Hb - 8, d >= 30 && ys.length === 6 ? 226 : span + 70);
-  const lever = 5;                             // cada alavanca ocupa ~5 mm na ponta
-  const Li = Lb - 2 * lever;
+  const Li = Lb - 10;                          // comprimento interno (216 no A5)
 
   // barra: perfil superelíptico (topo achatado, bordas arredondadas) extrudado ao longo de Y
   const prof = new THREE.Shape();
@@ -584,28 +583,15 @@ function buildORingMechanism(d: number, ys: number[], span: number, Hb: number, 
   grp.add(barMesh);
   disposables.push(bar);
 
-  // alavancas: tira curva que sobe e se abre para fora em cada ponta
-  const R = W * 0.5, th = 0.9, t1 = 1.4;
-  const lv = new THREE.Shape();
-  const u0 = Li / 2 - 3, v0 = Hbar * 0.45;
-  const arcPts = (r: number) => Array.from({ length: 13 }, (_, i) => {
-    const t = (t1 * i) / 12;
-    return [u0 + r * Math.sin(t), v0 + R - r * Math.cos(t)] as [number, number];
-  });
-  const outer = arcPts(R), inner = arcPts(R - th).reverse();
-  outer.forEach(([u, v], i) => (i ? lv.lineTo(u, v) : lv.moveTo(u, v)));
-  inner.forEach(([u, v]) => lv.lineTo(u, v));
-  lv.closePath();
-  const lw = W * 0.72;
-  const lev = new THREE.ExtrudeGeometry(lv, { depth: lw, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 2, curveSegments: 1 });
-  lev.translate(0, 0, -lw / 2);
-  // forma (u, v, extrusão) -> (Y, Z, X)
-  lev.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
-  lev.computeVertexNormals();
-  disposables.push(lev);
-  for (const sgn of [1, -1]) {
-    const m = new THREE.Mesh(lev, metal);
-    if (sgn < 0) m.rotation.z = Math.PI;       // espelha para a outra ponta sem inverter normais
+  // pontas da barra: meia cúpula arredondada (sem alavanca)
+  const cap = new THREE.SphereGeometry(1, 20, 8, Math.PI, Math.PI, 0, Math.PI / 2);
+  cap.rotateX(Math.PI / 2);
+  cap.scale(W / 2, 4, Hbar);
+  cap.translate(0, Li / 2, 0);
+  disposables.push(cap);
+  for (const rot of [0, Math.PI]) {
+    const m = new THREE.Mesh(cap, metal);
+    m.rotation.z = rot;
     m.castShadow = true;
     grp.add(m);
   }
